@@ -1,0 +1,244 @@
+package com.aethryon.launcher.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aethryon.launcher.data.apps.AppInfo
+import com.aethryon.launcher.data.db.Container
+import com.aethryon.launcher.data.db.HomeItemEntity
+import com.aethryon.launcher.data.db.ItemType
+import com.aethryon.launcher.data.settings.LauncherSettings
+import com.aethryon.launcher.domain.Workspace
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+class DragState {
+    var item by mutableStateOf<HomeItemEntity?>(null)
+    var start by mutableStateOf(Offset.Zero)
+    var delta by mutableStateOf(Offset.Zero)
+    var size by mutableStateOf(IntSize.Zero)
+    val center: Offset get() = start + delta + Offset(size.width / 2f, size.height / 2f)
+    fun begin(i: HomeItemEntity, pos: Offset, s: IntSize) { item = i; start = pos; delta = Offset.Zero; size = s }
+    fun clear() { item = null; delta = Offset.Zero }
+}
+
+@Composable
+fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () -> Unit)? = null) {
+    val items by vm.homeItems.collectAsStateWithLifecycle()
+    val appMap by vm.appByKey.collectAsStateWithLifecycle()
+    val pagerState = rememberPagerState(pageCount = { s.pageCount })
+    val drag = remember { DragState() }
+    val density = LocalDensity.current
+    var pagerBounds by remember { mutableStateOf(Rect.Zero) }
+    var dockBounds by remember { mutableStateOf(Rect.Zero) }
+    var removeBounds by remember { mutableStateOf(Rect.Zero) }
+    var infoBounds by remember { mutableStateOf(Rect.Zero) }
+    var uninstallBounds by remember { mutableStateOf(Rect.Zero) }
+
+    LaunchedEffect(Unit) { vm.homePressed.collect { pagerState.animateScrollToPage(0) } }
+
+    val edge by remember {
+        derivedStateOf {
+            when {
+                drag.item == null -> 0
+                drag.center.x < pagerBounds.left + 48f -> -1
+                drag.center.x > pagerBounds.right - 48f -> 1
+                else -> 0
+            }
+        }
+    }
+    LaunchedEffect(edge, pagerState.currentPage) {
+        if (edge != 0) {
+            delay(600)
+            val t = pagerState.currentPage + edge
+            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t)
+        }
+    }
+
+    fun appOf(i: HomeItemEntity): AppInfo? = i.component?.let { appMap[it] }
+
+    fun finishDrag() {
+        val item = drag.item ?: return
+        val moved = drag.delta.getDistance() > 16f
+        val c = drag.center
+        drag.clear()
+        if (!moved) { vm.homeItemMenu = item; return }
+        when {
+            removeBounds.contains(c) -> vm.removeItem(item.id)
+            infoBounds.contains(c) -> appOf(item)?.let { vm.openAppInfo(it) }
+            uninstallBounds.contains(c) -> appOf(item)?.let { vm.uninstall(it) }
+            dockBounds.contains(c) -> {
+                val slot = ((c.x - dockBounds.left) / (dockBounds.width / Workspace.DOCK_SLOTS)).toInt().coerceIn(0, Workspace.DOCK_SLOTS - 1)
+                vm.placeItem(item.id, Container.DOCK, 0, slot, 0)
+            }
+            pagerBounds.contains(c) -> {
+                val cw = pagerBounds.width / s.cols
+                val ch = pagerBounds.height / s.rows
+                val x = ((c.x - pagerBounds.left) / cw).toInt().coerceIn(0, s.cols - 1)
+                val y = ((c.y - pagerBounds.top) / ch).toInt().coerceIn(0, s.rows - 1)
+                vm.placeItem(item.id, Container.DESKTOP, pagerState.currentPage, x, y)
+            }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(HomeScrim)
+            .verticalSwipe(onUp = { vm.overlay = Overlay.DRAWER }, onDown = { vm.overlay = Overlay.SEARCH })
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+            header?.invoke()
+            Box(Modifier.weight(1f).padding(s.screenPaddingDp.dp)) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { pagerBounds = it.boundsInRoot() }) {
+                    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val cellW = maxWidth / s.cols
+                            val cellH = maxHeight / s.rows
+                            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = { vm.homeMenu = true }) })
+                            items.filter { it.container == Container.DESKTOP && it.page == page && it.parentId == null }.forEach { item ->
+                                key(item.id) {
+                                    HomeCell(
+                                        vm, item, drag, s, items, appMap, ::finishDrag,
+                                        Modifier.offset(cellW * item.cellX, cellH * item.cellY).size(cellW, cellH)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(s.pageCount) { i ->
+                    Box(
+                        Modifier.padding(3.dp).size(if (i == pagerState.currentPage) 8.dp else 6.dp).clip(CircleShape)
+                            .background(if (i == pagerState.currentPage) Color.White else Color(0x88FFFFFF))
+                    )
+                }
+            }
+            Text(
+                "⌃", color = Color.White, fontSize = 22.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable { vm.overlay = Overlay.DRAWER }
+                    .semantics { contentDescription = "Open app drawer" }.padding(vertical = 2.dp)
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(84.dp)
+                    .clip(RoundedCornerShape(28.dp)).background(Color(0x33FFFFFF))
+                    .onGloballyPositioned { dockBounds = it.boundsInRoot() }
+            ) {
+                repeat(Workspace.DOCK_SLOTS) { slot ->
+                    val item = items.firstOrNull { it.container == Container.DOCK && it.cellX == slot && it.parentId == null }
+                    if (item != null) HomeCell(vm, item, drag, s, items, appMap, ::finishDrag, Modifier.weight(1f).fillMaxHeight(), forceNoLabel = true)
+                    else Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        if (drag.item != null) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DropZone("Remove", Modifier.weight(1f)) { removeBounds = it }
+                DropZone("App info", Modifier.weight(1f)) { infoBounds = it }
+                DropZone("Uninstall", Modifier.weight(1f)) { uninstallBounds = it }
+            }
+            val item = drag.item!!
+            Box(
+                Modifier.offset { IntOffset((drag.start.x + drag.delta.x).roundToInt(), (drag.start.y + drag.delta.y).roundToInt()) }
+                    .size(with(density) { drag.size.width.toDp() }, with(density) { drag.size.height.toDp() })
+            ) { ItemVisual(vm, item, s, items, appMap, false) }
+        }
+    }
+}
+
+@Composable
+private fun DropZone(label: String, modifier: Modifier, onBounds: (Rect) -> Unit) {
+    Box(
+        modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xAA000000))
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) },
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = Color.White, fontSize = 14.sp) }
+}
+
+@Composable
+private fun HomeCell(
+    vm: MainViewModel, item: HomeItemEntity, drag: DragState, s: LauncherSettings,
+    items: List<HomeItemEntity>, appMap: Map<String, AppInfo>, onEnd: () -> Unit,
+    modifier: Modifier, forceNoLabel: Boolean = false
+) {
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val dragging = drag.item?.id == item.id
+    Box(
+        modifier.onGloballyPositioned { pos = it.positionInRoot(); size = it.size }
+            .alpha(if (dragging) 0.25f else 1f)
+            .pointerInput(item.id) { detectTapGestures(onTap = { vm.openItem(item) }) }
+            .pointerInput(item.id, s.locked) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { if (!s.locked) { drag.begin(item, pos, size) } else { vm.homeItemMenu = item } },
+                    onDrag = { change, amount -> change.consume(); if (drag.item != null) drag.delta += amount },
+                    onDragEnd = { onEnd() },
+                    onDragCancel = { drag.clear() }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) { ItemVisual(vm, item, s, items, appMap, !forceNoLabel && s.showLabels) }
+}
+
+@Composable
+fun ItemVisual(vm: MainViewModel, item: HomeItemEntity, s: LauncherSettings, items: List<HomeItemEntity>, appMap: Map<String, AppInfo>, showLabel: Boolean) {
+    val iconSize = s.iconSizeDp.dp
+    when (item.type) {
+        ItemType.APP -> {
+            val app = item.component?.let { appMap[it] }
+            if (app != null) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
+                AppIcon(vm, app, iconSize)
+                if (showLabel) LabelText(app.label, s.labelSizeSp)
+            } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(iconSize).clip(RoundedCornerShape(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) { Text("?", color = Color.White) }
+                if (showLabel) LabelText("Unavailable", s.labelSizeSp)
+            }
+        }
+        ItemType.FOLDER -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
+            val kids = Workspace.folderChildren(items, item.id).mapNotNull { c -> c.component?.let { appMap[it] } }
+            FolderPreview(vm, kids, iconSize)
+            if (showLabel) LabelText(item.title ?: "Folder", s.labelSizeSp)
+        }
+        else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
+            Box(Modifier.size(iconSize).clip(RoundedCornerShape(16.dp)).background(Color(0xFF5B46C9)), contentAlignment = Alignment.Center) {
+                Text((item.title ?: "?").take(1).uppercase(), color = Color.White, fontSize = 22.sp)
+            }
+            if (showLabel) LabelText(item.title ?: "", s.labelSizeSp)
+        }
+    }
+}
+
+@Composable
+private fun LabelText(text: String, sp: Int) {
+    Text(text, color = Color.White, fontSize = sp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+}
