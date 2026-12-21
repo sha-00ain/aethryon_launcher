@@ -158,10 +158,11 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     /** Resets everything except onboarding and the selected layout. */
     suspend fun resetAppearance() {
         context.dataStore.edit { p ->
-            val keep = listOf(p[Keys.onboardingDone], p[Keys.layout])
+            val onboarding: Boolean? = p[Keys.onboardingDone]
+            val layout: String? = p[Keys.layout]
             p.clear()
-            keep[0]?.let { p[Keys.onboardingDone] = it }
-            keep[1]?.let { p[Keys.layout] = it }
+            if (onboarding != null) p[Keys.onboardingDone] = onboarding
+            if (layout != null) p[Keys.layout] = layout
         }
     }
 }
