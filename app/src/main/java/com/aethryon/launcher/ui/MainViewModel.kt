@@ -1,5 +1,14 @@
 package com.aethryon.launcher.ui
 
+import android.app.Activity
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.provider.Settings
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import com.aethryon.launcher.data.notif.NotifItem
+import com.aethryon.launcher.data.notif.NotificationStore
+import com.aethryon.launcher.data.widgets.WidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -30,7 +39,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
-enum class Overlay { NONE, DRAWER, SEARCH, SETTINGS, LAYOUTS, HIDDEN_APPS, CATEGORIES }
+enum class Overlay {
+    NONE, DRAWER, SEARCH, SETTINGS, LAYOUTS, HIDDEN_APPS, CATEGORIES, QUICK_PANEL, WIDGET_PANEL,
+    WIDGET_PICKER, WIDGETS_SETTINGS, GESTURES, SHORTCUTS, NOTIFICATIONS, SEARCH_SETTINGS
+}
+
+interface WidgetUi {
+    fun requestBind(id: Int, provider: ComponentName)
+    fun requestConfigure(id: Int)
+}
+
+data class PendingWidget(
+    val id: Int, val provider: ComponentName, val target: String, val targetId: Long,
+    val spanX: Int, val spanY: Int, val replaceItemId: Long?
+)
 
 data class CategorySection(val id: Long?, val name: String, val apps: List<AppInfo>)
 
@@ -41,6 +63,8 @@ class MainViewModel @Inject constructor(
     private val store: SettingsStore,
     private val db: AethryonDatabase,
     private val searchEngine: SearchEngine,
+    val widgets: WidgetManager,
+    private val notifStore: NotificationStore,
     @ApplicationContext private val ctx: Context
 ) : ViewModel() {
 
@@ -54,6 +78,7 @@ class MainViewModel @Inject constructor(
     var shortcutDialog by mutableStateOf(false)
     var homeItemMenu by mutableStateOf<HomeItemEntity?>(null)
     var selectionMode by mutableStateOf(false)
+    var aliasApp by mutableStateOf<AppInfo?>(null)
     var selection by mutableStateOf(setOf<String>())
     val toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -198,6 +223,8 @@ class MainViewModel @Inject constructor(
                 toast("Copied ${r.payload}")
             }
             ResultKind.CONTACT -> startSafe(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + r.payload)))
+            ResultKind.SHORTCUT -> runShortcut("ashortcut:" + r.payload)
+            ResultKind.FILE -> startSafe(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(r.payload), r.extra ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             ResultKind.SETTING -> startSafe(Intent(r.payload))
             ResultKind.HISTORY -> query.value = r.payload ?: ""
             ResultKind.WEB -> startSafe(Intent(Intent.ACTION_VIEW, Uri.parse(r.payload)))
@@ -292,7 +319,7 @@ class MainViewModel @Inject constructor(
     fun openItem(item: HomeItemEntity) {
         when (item.type) {
             ItemType.APP -> appByKey.value[item.component]?.let { launchApp(it) } ?: toast("App not available")
-            ItemType.SHORTCUT -> item.extra?.let { openUrl(it) }
+            ItemType.SHORTCUT -> item.extra?.let { runShortcut(it) }
             ItemType.FOLDER -> openFolderId = item.id
         }
     }
@@ -334,11 +361,23 @@ class MainViewModel @Inject constructor(
         mutate {
             val items = db.homeDao().getAll()
             val item = items.find { it.id == id } ?: return@mutate
-            if (item.type == ItemType.FOLDER) db.homeDao().deleteWithChildren(id) else db.homeDao().delete(id)
+            when (item.type) {
+                ItemType.FOLDER -> db.homeDao().deleteWithChildren(id)
+                ItemType.WIDGET_STACK -> {
+                    Workspace.stackMembers(items, id).forEach { widgets.delete(it.widgetId) }
+                    db.homeDao().deleteWithChildren(id)
+                }
+                ItemType.WIDGET -> { widgets.delete(item.widgetId); db.homeDao().delete(id) }
+                else -> db.homeDao().delete(id)
+            }
             val pid = item.parentId
-            if (pid != null && Workspace.folderChildren(db.homeDao().getAll(), pid).isEmpty()) {
-                db.homeDao().delete(pid)
-                if (openFolderId == pid) openFolderId = null
+            if (pid != null) {
+                val rest = db.homeDao().getAll()
+                val parent = rest.find { it.id == pid }
+                if (parent != null) {
+                    val kids = if (parent.type == ItemType.FOLDER) Workspace.folderChildren(rest, pid) else Workspace.stackMembers(rest, pid)
+                    if (kids.isEmpty()) { db.homeDao().delete(pid); if (openFolderId == pid) openFolderId = null }
+                }
             }
         }
     }
@@ -399,11 +438,14 @@ class MainViewModel @Inject constructor(
             val list = db.homeDao().getAll().toMutableList()
             var pages = s.pageCount
             for (i in list.indices) {
-                val it = list[i]
-                if (it.container == Container.DESKTOP && it.parentId == null && (it.cellX >= cols || it.cellY >= rows)) {
-                    var spot = Workspace.firstFree(list.filterIndexed { j, _ -> j != i }, pages, rows, cols)
-                    while (spot == null) { pages++; spot = Workspace.firstFree(list.filterIndexed { j, _ -> j != i }, pages, rows, cols) }
-                    list[i] = it.copy(page = spot.first, cellX = spot.second, cellY = spot.third)
+                val cur0 = list[i]
+                if (cur0.container != Container.DESKTOP || cur0.parentId != null) continue
+                val sx = minOf(cur0.spanX, cols); val sy = minOf(cur0.spanY, rows)
+                if (cur0.cellX + sx > cols || cur0.cellY + sy > rows || sx != cur0.spanX || sy != cur0.spanY) {
+                    val others = list.filterIndexed { j, _ -> j != i }
+                    var spot = Workspace.firstFreeRect(others, 0, pages, sx, sy, rows, cols)
+                    while (spot == null) { pages++; spot = Workspace.firstFreeRect(others, 0, pages, sx, sy, rows, cols) }
+                    list[i] = cur0.copy(page = spot.first, cellX = spot.second, cellY = spot.third, spanX = sx, spanY = sy)
                 }
             }
             db.homeDao().replaceAll(list)
@@ -502,5 +544,336 @@ class MainViewModel @Inject constructor(
             db.homeDao().insert(HomeItemEntity(container = Container.DOCK, cellX = idx, type = ItemType.APP, component = k))
             db.favoriteDao().upsert(FavoriteEntity(k, idx))
         }
+    }
+
+    // ======================= Gestures =======================
+    val gestureMap: StateFlow<Map<GestureType, String>> =
+        settings.map { GestureEngine.resolve(it?.gestures ?: emptyMap()) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, GestureEngine.defaults)
+    val pageCommands = MutableSharedFlow<Int>(extraBufferCapacity = 2)
+    var currentPage by mutableIntStateOf(0)
+
+    fun actionFor(t: GestureType): String = gestureMap.value[t] ?: GestureEngine.NONE
+    fun appLabelOf(key: String): String? = appByKey.value[key]?.label
+
+    fun setGesture(t: GestureType, action: String) {
+        viewModelScope.launch {
+            val m = cur.gestures.toMutableMap()
+            if (action == GestureEngine.defaults[t]) m.remove(t.name) else m[t.name] = action
+            store.set(Keys.gestures, GestureEngine.encode(m))
+        }
+    }
+    fun restoreGestureDefaults() { viewModelScope.launch { store.remove(Keys.gestures); toast("Gestures restored") } }
+
+    /** Returns true when an action was assigned and executed. */
+    fun perform(t: GestureType, item: HomeItemEntity? = null): Boolean {
+        val a = actionFor(t)
+        if (a == GestureEngine.NONE) return false
+        runAction(a, item)
+        return true
+    }
+
+    fun runAction(action: String, item: HomeItemEntity? = null) {
+        val (kind, arg) = GestureEngine.parts(action)
+        when (kind) {
+            "OPEN_DRAWER" -> overlay = Overlay.DRAWER
+            "OPEN_SEARCH" -> overlay = Overlay.SEARCH
+            "OPEN_SETTINGS" -> overlay = Overlay.SETTINGS
+            "OPEN_QUICK_PANEL" -> overlay = Overlay.QUICK_PANEL
+            "OPEN_WIDGET_PANEL" -> overlay = Overlay.WIDGET_PANEL
+            "OPEN_LAYOUTS" -> overlay = Overlay.LAYOUTS
+            "HOME_MENU" -> homeMenu = true
+            "OPEN_NOTIFICATIONS" -> expandNotifications()
+            "NEXT_PAGE" -> pageCommands.tryEmit(1)
+            "PREV_PAGE" -> pageCommands.tryEmit(-1)
+            "ITEM_MENU" -> item?.let { homeItemMenu = it }
+            "OPEN_ITEM" -> item?.let { openItem(it) }
+            "APP" -> appByKey.value[arg]?.let { launchApp(it) } ?: toast("App not available")
+            "URL" -> openUrl(arg)
+            "SYS" -> startSafe(Intent(arg))
+            "SHORTCUT" -> runShortcut("ashortcut:$arg")
+            "LAYOUT" -> LayoutMode.values().firstOrNull { it.name == arg }?.let { switchLayout(it) }
+            "FOLDER" -> arg.toLongOrNull()?.let { openFolderId = it }
+            else -> {}
+        }
+    }
+
+    /** Uses the platform status-bar service; not part of the public SDK, so it can fail on some devices. */
+    private fun expandNotifications() {
+        try {
+            val sbs = ctx.getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sbs)
+        } catch (e: Exception) { toast("Opening the notification panel is not supported on this device") }
+    }
+
+    // ======================= Shortcuts =======================
+    fun runShortcut(extra: String) {
+        when {
+            extra.startsWith("http") -> openUrl(extra)
+            extra.startsWith("sys:") -> startSafe(Intent(extra.removePrefix("sys:")))
+            extra.startsWith("ashortcut:") -> {
+                val p = extra.removePrefix("ashortcut:").split("|", limit = 2)
+                val info = repo.findShortcut(p[0], p.getOrElse(1) { "" })
+                if (info == null || !repo.startShortcut(info)) toast("Shortcut unavailable. Aethryon must be the default launcher.")
+            }
+            extra.startsWith("aaction:") -> {
+                val p = extra.removePrefix("aaction:").split("|", limit = 2)
+                val app = appByKey.value[p.getOrElse(1) { "" }]
+                if (app == null) toast("App not available")
+                else when (p[0]) { "info" -> openAppInfo(app); "notif" -> repo.appNotificationSettings(app.packageName) }
+            }
+        }
+    }
+
+    fun addShortcutItem(title: String, extra: String) {
+        if (!editable() || title.isBlank()) return
+        mutate {
+            val s = cur
+            val spot = Workspace.firstFree(db.homeDao().getAll(), s.pageCount, s.rows, s.cols)
+            if (spot == null) toast("Home screen is full")
+            else db.homeDao().insert(HomeItemEntity(container = Container.DESKTOP, page = spot.first, cellX = spot.second, cellY = spot.third, type = ItemType.SHORTCUT, title = title.trim(), extra = extra))
+        }
+    }
+
+    // ======================= Widgets =======================
+    var widgetUi: WidgetUi? = null
+    var pendingWidget: PendingWidget? = null
+    var pickerTarget by mutableStateOf("HOME")
+    var pickerTargetId by mutableLongStateOf(0L)
+    var widgetEditItem by mutableStateOf<HomeItemEntity?>(null)
+    var widgetStyleItem by mutableStateOf<HomeItemEntity?>(null)
+
+    fun openWidgetPicker(target: String, targetId: Long = 0) {
+        pickerTarget = target; pickerTargetId = targetId; overlay = Overlay.WIDGET_PICKER
+    }
+
+    fun addWidget(info: AppWidgetProviderInfo) {
+        if (target() == "HOME" && !editable()) return
+        cancelPending(null)
+        val id = widgets.allocate()
+        val (sx, sy) = widgets.defaultSpan(info)
+        pendingWidget = PendingWidget(id, info.provider, pickerTarget, pickerTargetId, sx.coerceAtMost(cur.cols), sy.coerceAtMost(cur.rows), null)
+        overlay = Overlay.NONE
+        beginBind(id, info.provider)
+    }
+
+    private fun target() = pickerTarget
+
+    fun rebindWidget(item: HomeItemEntity) {
+        val provider = item.component?.let { ComponentName.unflattenFromString(it) }
+        if (provider == null) { toast("Widget provider unknown"); return }
+        cancelPending(null)
+        val id = widgets.allocate()
+        pendingWidget = PendingWidget(id, provider, "HOME", 0, item.spanX, item.spanY, item.id)
+        beginBind(id, provider)
+    }
+
+    private fun beginBind(id: Int, provider: ComponentName) {
+        if (widgets.bindIfAllowed(id, provider)) { afterBind(); return }
+        val ui = widgetUi
+        if (ui == null) cancelPending("Can't ask for widget permission right now") else ui.requestBind(id, provider)
+    }
+
+    private fun afterBind() {
+        val p = pendingWidget ?: return
+        val info = widgets.info(p.id)
+        if (info == null) { cancelPending("Widget is not available"); return }
+        if (info.configure != null) {
+            val ui = widgetUi
+            if (ui == null) cancelPending(null) else ui.requestConfigure(p.id)
+        } else finishWidget()
+    }
+
+    fun onWidgetResult(requestCode: Int, resultCode: Int) {
+        if (pendingWidget == null) return
+        when (requestCode) {
+            REQ_BIND -> if (resultCode == Activity.RESULT_OK) afterBind() else cancelPending("Widget permission was denied")
+            REQ_CONFIG -> if (resultCode == Activity.RESULT_OK) finishWidget() else cancelPending(null)
+        }
+    }
+
+    private fun cancelPending(msg: String?) {
+        pendingWidget?.let { widgets.delete(it.id) }
+        pendingWidget = null
+        msg?.let { toast(it) }
+    }
+
+    private fun finishWidget() {
+        val p = pendingWidget ?: return
+        pendingWidget = null
+        mutate {
+            val s = cur
+            val items = db.homeDao().getAll()
+            val provider = p.provider.flattenToString()
+            if (p.replaceItemId != null) {
+                val old = items.find { it.id == p.replaceItemId }
+                if (old != null) { widgets.delete(old.widgetId); db.homeDao().update(old.copy(widgetId = p.id, component = provider)) } else widgets.delete(p.id)
+                return@mutate
+            }
+            when (p.target) {
+                "PANEL" -> {
+                    val sec = p.targetId.toInt()
+                    val n = items.count { it.container == Container.PANEL && it.page == sec }
+                    db.homeDao().insert(HomeItemEntity(container = Container.PANEL, page = sec, cellY = n, type = ItemType.WIDGET, component = provider, widgetId = p.id, spanY = maxOf(2, p.spanY)))
+                }
+                "STACK" -> db.homeDao().insert(HomeItemEntity(container = Container.STACK, parentId = p.targetId, type = ItemType.WIDGET, component = provider, widgetId = p.id))
+                else -> {
+                    val spot = Workspace.firstFreeRect(items, currentPage.coerceIn(0, s.pageCount - 1), s.pageCount, p.spanX, p.spanY, s.rows, s.cols)
+                    if (spot == null) { widgets.delete(p.id); toast("No room on the home screen") }
+                    else db.homeDao().insert(HomeItemEntity(container = Container.DESKTOP, page = spot.first, cellX = spot.second, cellY = spot.third, type = ItemType.WIDGET, component = provider, widgetId = p.id, spanX = p.spanX, spanY = p.spanY))
+                }
+            }
+        }
+    }
+
+    fun makeStack(id: Long) {
+        if (!editable()) return
+        mutate {
+            val w = db.homeDao().getAll().find { it.id == id } ?: return@mutate
+            if (w.container != Container.DESKTOP || w.type != ItemType.WIDGET) { toast("Only home screen widgets can be stacked"); return@mutate }
+            val sid = db.homeDao().insert(w.copy(id = 0, type = ItemType.WIDGET_STACK, component = null, widgetId = -1, title = "0", extra = null))
+            db.homeDao().update(w.copy(container = Container.STACK, parentId = sid, page = 0, cellX = 0, cellY = 0, spanX = 1, spanY = 1))
+        }
+    }
+
+    fun cycleStack(stackId: Long, delta: Int) {
+        viewModelScope.launch {
+            mutex.withLock {
+                val items = db.homeDao().getAll()
+                val st = items.find { it.id == stackId } ?: return@withLock
+                val n = Workspace.stackMembers(items, stackId).size
+                if (n < 2) return@withLock
+                val idx = Math.floorMod((st.title?.toIntOrNull() ?: 0) + delta, n)
+                db.homeDao().update(st.copy(title = idx.toString()))
+            }
+        }
+    }
+
+    fun moveWidget(id: Long, dx: Int, dy: Int) {
+        if (!editable()) return
+        mutate {
+            val s = cur
+            val items = db.homeDao().getAll()
+            val w = items.find { it.id == id } ?: return@mutate
+            if (w.container == Container.PANEL) {
+                val sec = items.filter { it.container == Container.PANEL && it.page == w.page }.sortedBy { it.cellY }
+                val i = sec.indexOfFirst { it.id == id }
+                val o = sec.getOrNull(i + dy) ?: return@mutate
+                db.homeDao().update(w.copy(cellY = o.cellY)); db.homeDao().update(o.copy(cellY = w.cellY))
+            } else if (Workspace.fits(items, w.page, w.cellX + dx, w.cellY + dy, w.spanX, w.spanY, s.rows, s.cols, w.id)) {
+                db.homeDao().update(w.copy(cellX = w.cellX + dx, cellY = w.cellY + dy))
+            } else toast("No room in that direction")
+        }
+    }
+
+    fun resizeWidget(id: Long, dsx: Int, dsy: Int) {
+        if (!editable()) return
+        mutate {
+            val s = cur
+            val items = db.homeDao().getAll()
+            val w = items.find { it.id == id } ?: return@mutate
+            if (w.container == Container.PANEL) {
+                db.homeDao().update(w.copy(spanY = (w.spanY + dsy).coerceIn(1, 8)))
+                return@mutate
+            }
+            val infoItem = if (w.type == ItemType.WIDGET_STACK) Workspace.stackMembers(items, w.id).firstOrNull() else w
+            val info = infoItem?.let { widgets.info(it.widgetId) }
+            if (info != null && !widgets.isResizable(info)) { toast("This widget can't be resized"); return@mutate }
+            val (minX, minY) = info?.let { widgets.minSpan(it) } ?: (1 to 1)
+            val nx = (w.spanX + dsx).coerceIn(minOf(minX, w.spanX), s.cols)
+            val ny = (w.spanY + dsy).coerceIn(minOf(minY, w.spanY), s.rows)
+            if (Workspace.fits(items, w.page, w.cellX, w.cellY, nx, ny, s.rows, s.cols, w.id)) db.homeDao().update(w.copy(spanX = nx, spanY = ny))
+            else toast("No room to resize")
+        }
+    }
+
+    fun updateWidgetStyle(id: Long, style: WidgetStyle) {
+        mutate { db.homeDao().getAll().find { it.id == id }?.let { db.homeDao().update(it.copy(extra = style.encode())) } }
+    }
+
+    fun addPanelSection() { set(Keys.panelSections, (cur.panelSections + 1).coerceAtMost(6)) }
+    fun removePanelSection() {
+        val n = cur.panelSections
+        if (n <= 1) return
+        if (homeItems.value.any { it.container == Container.PANEL && it.page >= n - 1 }) toast("Last section is not empty")
+        else set(Keys.panelSections, n - 1)
+    }
+
+    // ======================= Notifications =======================
+    val notifications: StateFlow<List<NotifItem>> = combine(notifStore.items, settings) { items, s ->
+        if (s == null || s.notifMode == NotifMode.OFF) emptyList() else items.filter { !it.ongoing && it.pkg !in s.notifDisabledApps }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val notifCounts: StateFlow<Map<String, Int>> = notifications.map { l ->
+        l.groupBy { it.pkg }.mapValues { (_, v) -> v.count { !it.summary }.coerceAtLeast(1) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val notifMode: StateFlow<NotifMode> = settings.map { it?.notifMode ?: NotifMode.DOT }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, NotifMode.DOT)
+    val notifConnected: StateFlow<Boolean> = notifStore.connected
+    var notifAccess by mutableStateOf(false)
+    fun refreshPermissions() { notifAccess = notifStore.accessGranted(); permissionTick.value++ }
+    private val permissionTick = MutableStateFlow(0)
+    val permissionVersion: StateFlow<Int> = permissionTick
+    fun dismissNotification(key: String) = notifStore.dismiss(key)
+    fun openNotificationAccessSettings() = startSafe(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    fun setNotifEnabled(pkg: String, enabled: Boolean) {
+        val disabled = cur.notifDisabledApps.toMutableSet()
+        if (enabled) disabled.remove(pkg) else disabled.add(pkg)
+        set(Keys.notifDisabledApps, disabled)
+    }
+    fun openAppNotifSettings(app: AppInfo) { if (!repo.appNotificationSettings(app.packageName)) toast("Notification settings unavailable") }
+    fun launchPackage(pkg: String) { apps.value.firstOrNull { it.packageName == pkg }?.let { launchApp(it) } }
+
+    // ======================= Drawer sorting =======================
+    val appOrder: StateFlow<Map<String, Int>> = db.orderDao().observe().map { l -> l.associate { it.key to it.position } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun moveCustom(app: AppInfo, delta: Int) {
+        viewModelScope.launch {
+            val order = appOrder.value
+            val list = apps.value.sortedWith(compareBy<AppInfo>({ order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() })).toMutableList()
+            val i = list.indexOfFirst { it.key == app.key }
+            val j = i + delta
+            if (i < 0 || j < 0 || j >= list.size) return@launch
+            java.util.Collections.swap(list, i, j)
+            db.orderDao().upsertAll(list.mapIndexed { idx, a -> AppOrderEntity(a.key, idx) })
+        }
+    }
+
+    // ======================= Search extras =======================
+    val aliases: StateFlow<List<SearchAliasEntity>> = db.searchDao().observeAliases().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val excluded: StateFlow<Set<String>> = db.searchDao().observeExcluded().map { it.toSet() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val webProviders: StateFlow<List<WebProviderEntity>> = db.searchDao().observeProviders().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setAlias(app: AppInfo, alias: String) {
+        val a = alias.trim().lowercase()
+        if (a.isEmpty()) return
+        viewModelScope.launch { db.searchDao().setAlias(SearchAliasEntity(a, app.key)) }
+    }
+    fun deleteAlias(alias: String) { viewModelScope.launch { db.searchDao().deleteAlias(alias) } }
+    fun setExcluded(key: String, on: Boolean) {
+        viewModelScope.launch { if (on) db.searchDao().exclude(SearchExcludedEntity(key)) else db.searchDao().include(key) }
+    }
+    fun addWebProvider(name: String, url: String, keyword: String) {
+        val u = url.trim()
+        if (name.isBlank() || !u.contains("%s") || !(u.startsWith("https://") || u.startsWith("http://"))) { toast("Name and a URL containing %s are required"); return }
+        viewModelScope.launch { db.searchDao().addProvider(WebProviderEntity(name = name.trim(), url = u, keyword = keyword.trim().lowercase())) }
+    }
+    fun deleteWebProvider(id: Long) { viewModelScope.launch { db.searchDao().deleteProvider(id) } }
+    fun moveProvider(kind: String, delta: Int) {
+        val l = cur.providerOrder.split(',').toMutableList()
+        val i = l.indexOf(kind); val j = i + delta
+        if (i < 0 || j < 0 || j >= l.size) return
+        java.util.Collections.swap(l, i, j)
+        set(Keys.providerOrder, l.joinToString(","))
+    }
+    fun filesPermissions(): Array<String> = searchEngine.filesPermissions()
+    fun hasFilesPermission() = searchEngine.hasFilesPermission()
+    fun emailContact(email: String) = startSafe(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")))
+
+    companion object {
+        const val REQ_BIND = 101
+        const val REQ_CONFIG = 102
     }
 }

@@ -6,7 +6,8 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         HomeItemEntity::class, FavoriteEntity::class, HiddenAppEntity::class, AppLabelEntity::class,
-        LaunchStatEntity::class, CategoryEntity::class, AppCategoryEntity::class, SearchHistoryEntity::class
+        LaunchStatEntity::class, CategoryEntity::class, AppCategoryEntity::class, SearchHistoryEntity::class,
+        SearchAliasEntity::class, SearchExcludedEntity::class, WebProviderEntity::class, AppOrderEntity::class
     ],
     version = 1,
     exportSchema = false
@@ -18,4 +19,6 @@ abstract class AethryonDatabase : RoomDatabase() {
     abstract fun statsDao(): StatsDao
     abstract fun categoryDao(): CategoryDao
     abstract fun historyDao(): HistoryDao
+    abstract fun searchDao(): SearchDao
+    abstract fun orderDao(): OrderDao
 }

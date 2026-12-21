@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,8 @@ fun LauncherRoot(vm: MainViewModel) {
             BackHandler(enabled = vm.overlay != Overlay.NONE || vm.selection.isNotEmpty()) {
                 when {
                     vm.selection.isNotEmpty() -> vm.selection = emptySet()
-                    vm.overlay == Overlay.HIDDEN_APPS || vm.overlay == Overlay.CATEGORIES -> vm.overlay = Overlay.SETTINGS
+                    vm.overlay in listOf(Overlay.HIDDEN_APPS, Overlay.CATEGORIES, Overlay.GESTURES, Overlay.SHORTCUTS, Overlay.WIDGETS_SETTINGS, Overlay.NOTIFICATIONS, Overlay.SEARCH_SETTINGS) -> vm.overlay = Overlay.SETTINGS
+                    vm.overlay == Overlay.WIDGET_PICKER -> vm.overlay = if (vm.pickerTarget == "HOME") Overlay.NONE else Overlay.WIDGET_PANEL
                     else -> vm.overlay = Overlay.NONE
                 }
             }
@@ -49,6 +51,14 @@ fun LauncherRoot(vm: MainViewModel) {
                 OverlayLayer(vm, s, Overlay.LAYOUTS) { LayoutsScreen(vm, s) }
                 OverlayLayer(vm, s, Overlay.HIDDEN_APPS) { HiddenAppsScreen(vm) }
                 OverlayLayer(vm, s, Overlay.CATEGORIES) { CategoriesScreen(vm) }
+                OverlayLayer(vm, s, Overlay.GESTURES) { GesturesScreen(vm, s) }
+                OverlayLayer(vm, s, Overlay.SHORTCUTS) { ShortcutsScreen(vm) }
+                OverlayLayer(vm, s, Overlay.WIDGET_PICKER) { WidgetPickerScreen(vm) }
+                OverlayLayer(vm, s, Overlay.WIDGETS_SETTINGS) { WidgetsSettingsScreen(vm, s) }
+                OverlayLayer(vm, s, Overlay.NOTIFICATIONS) { NotificationsScreen(vm, s) }
+                OverlayLayer(vm, s, Overlay.SEARCH_SETTINGS) { SearchSettingsScreen(vm, s) }
+                OverlayLayer(vm, s, Overlay.QUICK_PANEL, opaque = false) { QuickPanel(vm, s) }
+                OverlayLayer(vm, s, Overlay.WIDGET_PANEL, opaque = false) { WidgetPanel(vm, s) }
                 Dialogs(vm, s)
             }
         }
@@ -56,12 +66,14 @@ fun LauncherRoot(vm: MainViewModel) {
 }
 
 @Composable
-private fun OverlayLayer(vm: MainViewModel, s: LauncherSettings, which: Overlay, content: @Composable () -> Unit) {
+private fun OverlayLayer(vm: MainViewModel, s: LauncherSettings, which: Overlay, opaque: Boolean = true, content: @Composable () -> Unit) {
+    val anim = s.gestureAnimations
     AnimatedVisibility(
         visible = vm.overlay == which,
-        enter = slideInVertically { it / 3 } + fadeIn(),
-        exit = slideOutVertically { it / 3 } + fadeOut()
+        enter = if (anim) slideInVertically { it / 3 } + fadeIn() else fadeIn(snap()),
+        exit = if (anim) slideOutVertically { it / 3 } + fadeOut() else fadeOut(snap())
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+        if (opaque) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+        else Box(Modifier.fillMaxSize()) { content() }
     }
 }

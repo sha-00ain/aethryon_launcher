@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aethryon.launcher.data.apps.AppInfo
 import com.aethryon.launcher.data.settings.DrawerMode
+import com.aethryon.launcher.data.settings.DrawerSort
 import com.aethryon.launcher.data.settings.Keys
 import com.aethryon.launcher.data.settings.LauncherSettings
 import com.aethryon.launcher.data.settings.LayoutMode
@@ -44,8 +45,17 @@ fun AppDrawer(vm: MainViewModel, s: LauncherSettings) {
     val newest by vm.newestApps.collectAsStateWithLifecycle()
     val favs by vm.favorites.collectAsStateWithLifecycle()
     val sections by vm.categorized.collectAsStateWithLifecycle()
+    val order by vm.appOrder.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf("") }
     val mode = s.drawerMode
+    val sorted = remember(apps, s.drawerSort, order) {
+        when (s.drawerSort) {
+            DrawerSort.ALPHA -> apps
+            DrawerSort.ALPHA_DESC -> apps.reversed()
+            DrawerSort.NEWEST -> apps.sortedByDescending { it.installTime }
+            DrawerSort.CUSTOM -> apps.sortedWith(compareBy<AppInfo>({ order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
+        }
+    }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
@@ -65,8 +75,8 @@ fun AppDrawer(vm: MainViewModel, s: LauncherSettings) {
 
         Box(Modifier.weight(1f)) {
             when (mode) {
-                DrawerMode.GRID -> AppGrid(vm, s, filterApps(apps, filter))
-                DrawerMode.LIST -> AppList(vm, filterApps(apps, filter))
+                DrawerMode.GRID -> AppGrid(vm, s, filterApps(sorted, filter))
+                DrawerMode.LIST -> AppList(vm, filterApps(sorted, filter))
                 DrawerMode.ALPHABETICAL -> AlphaList(vm, s, filterApps(apps, filter), filter.isBlank())
                 DrawerMode.FAVORITES -> if (favs.isEmpty()) Hint("No favorites yet. Long-press an app and choose \"Add to favorites\".") else AppGrid(vm, s, filterApps(favs, filter))
                 DrawerMode.FREQUENT -> if (frequent.isEmpty()) Hint("Launch some apps and they will appear here.") else AppGrid(vm, s, filterApps(frequent, filter))

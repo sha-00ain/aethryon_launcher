@@ -82,3 +82,27 @@ interface HistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(e: SearchHistoryEntity)
     @Query("DELETE FROM search_history") suspend fun clear()
 }
+
+@Dao
+interface SearchDao {
+    @Query("SELECT * FROM search_aliases") fun observeAliases(): Flow<List<SearchAliasEntity>>
+    @Query("SELECT * FROM search_aliases") suspend fun aliases(): List<SearchAliasEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setAlias(e: SearchAliasEntity)
+    @Query("DELETE FROM search_aliases WHERE alias = :alias") suspend fun deleteAlias(alias: String)
+
+    @Query("SELECT `key` FROM search_excluded") fun observeExcluded(): Flow<List<String>>
+    @Query("SELECT `key` FROM search_excluded") suspend fun excluded(): List<String>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun exclude(e: SearchExcludedEntity)
+    @Query("DELETE FROM search_excluded WHERE `key` = :key") suspend fun include(key: String)
+
+    @Query("SELECT * FROM web_providers ORDER BY id") fun observeProviders(): Flow<List<WebProviderEntity>>
+    @Query("SELECT * FROM web_providers ORDER BY id") suspend fun providers(): List<WebProviderEntity>
+    @Insert suspend fun addProvider(e: WebProviderEntity): Long
+    @Query("DELETE FROM web_providers WHERE id = :id") suspend fun deleteProvider(id: Long)
+}
+
+@Dao
+interface OrderDao {
+    @Query("SELECT * FROM app_order") fun observe(): Flow<List<AppOrderEntity>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAll(list: List<AppOrderEntity>)
+}

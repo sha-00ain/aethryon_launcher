@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -22,6 +23,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aethryon.launcher.data.settings.NotifMode
+import com.aethryon.launcher.domain.GestureType
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.abs
 import androidx.compose.ui.geometry.Offset
 import com.aethryon.launcher.data.apps.AppInfo
 import com.aethryon.launcher.data.settings.LauncherSettings
@@ -34,10 +44,20 @@ val HomeScrim = Color(0x55000000)
 private val textShadow = Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
 
 @Composable
-fun AppIcon(vm: MainViewModel, app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
+fun AppIcon(vm: MainViewModel, app: AppInfo, size: Dp, modifier: Modifier = Modifier, badge: Boolean = true) {
     val bmp by produceState<ImageBitmap?>(vm.cachedIcon(app), app.key) { value = vm.loadIcon(app) }
+    val counts by vm.notifCounts.collectAsStateWithLifecycle()
+    val mode by vm.notifMode.collectAsStateWithLifecycle()
+    val n by remember(app.packageName) { derivedStateOf { counts[app.packageName] ?: 0 } }
     Box(modifier.size(size)) {
         bmp?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+        if (badge && n > 0 && mode != NotifMode.OFF) {
+            if (mode == NotifMode.COUNT) Box(
+                Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 16.dp, minHeight = 16.dp).clip(CircleShape).background(Color(0xFFE5484D)),
+                contentAlignment = Alignment.Center
+            ) { Text(if (n > 99) "99+" else n.toString(), color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 3.dp)) }
+            else Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+        }
     }
 }
 
@@ -102,5 +122,69 @@ fun FolderPreview(vm: MainViewModel, apps: List<AppInfo>, size: Dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(size / 14)) { row.forEach { AppIcon(vm, it, size * 0.36f) } }
             }
         }
+    }
+}
+
+/**
+ * Home-wide gesture recognizer. Never consumes events; if a child (page swipe, item drag, scrolling list)
+ * consumed any part of the gesture, it is ignored.
+ */
+@Composable
+fun Modifier.homeGestures(vm: MainViewModel, s: LauncherSettings): Modifier {
+    val thr = with(LocalDensity.current) { s.gestureThresholdDp.dp.toPx() }
+    val pinch = s.pinchPercent / 100f
+    return pointerInput(thr, pinch) {
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false)
+            val startPos = first.position
+            var lastPos = startPos
+            var maxPtr = 1
+            var startSpan = 0f; var lastSpan = 0f
+            var startCentroid = Offset.Zero; var lastCentroid = Offset.Zero
+            var aborted = false
+            do {
+                val event = awaitPointerEvent()
+                if (event.changes.any { it.isConsumed }) aborted = true
+                val down = event.changes.filter { it.pressed }
+                if (down.isNotEmpty()) {
+                    val centroid = down.fold(Offset.Zero) { a, c -> a + c.position } / down.size.toFloat()
+                    lastPos = down[0].position
+                    if (down.size >= 2) {
+                        val span = down.map { (it.position - centroid).getDistance() }.average().toFloat()
+                        if (maxPtr < 2) { startSpan = span; startCentroid = centroid }
+                        lastSpan = span; lastCentroid = centroid
+                    }
+                    maxPtr = maxOf(maxPtr, down.size)
+                }
+            } while (event.changes.any { it.pressed })
+            if (!aborted) {
+                if (maxPtr >= 2) {
+                    val r = if (startSpan > 0f) lastSpan / startSpan else 1f
+                    val dy = lastCentroid.y - startCentroid.y
+                    if (r < 1f - pinch) vm.perform(GestureType.PINCH_IN)
+                    else if (r > 1f + pinch) vm.perform(GestureType.PINCH_OUT)
+                    else if (abs(dy) > thr) vm.perform(if (dy < 0) GestureType.TWO_FINGER_SWIPE_UP else GestureType.TWO_FINGER_SWIPE_DOWN)
+                } else {
+                    val d = lastPos - startPos
+                    if (abs(d.y) > abs(d.x) && abs(d.y) > thr) vm.perform(if (d.y < 0) GestureType.SWIPE_UP else GestureType.SWIPE_DOWN)
+                    else if (abs(d.x) > thr) vm.perform(if (d.x < 0) GestureType.SWIPE_LEFT else GestureType.SWIPE_RIGHT)
+                }
+            }
+        }
+    }
+}
+
+/** Tap / double tap / long press on empty home space. Put this on a layer BEHIND the items. */
+@Composable
+fun Modifier.emptySpaceGestures(vm: MainViewModel): Modifier {
+    val map by vm.gestureMap.collectAsStateWithLifecycle()
+    val hasDouble = map[GestureType.DOUBLE_TAP] != "NONE"
+    val onDouble: ((Offset) -> Unit)? = if (hasDouble) { { _ -> vm.perform(GestureType.DOUBLE_TAP) } } else null
+    return pointerInput(hasDouble) {
+        detectTapGestures(
+            onTap = { vm.perform(GestureType.TAP) },
+            onDoubleTap = onDouble,
+            onLongPress = { vm.perform(GestureType.LONG_PRESS) }
+        )
     }
 }

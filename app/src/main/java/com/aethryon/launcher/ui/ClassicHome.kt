@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import com.aethryon.launcher.domain.WidgetStyle
+import com.aethryon.launcher.domain.GestureType
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -65,6 +68,13 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
     var uninstallBounds by remember { mutableStateOf(Rect.Zero) }
 
     LaunchedEffect(Unit) { vm.homePressed.collect { pagerState.animateScrollToPage(0) } }
+    LaunchedEffect(Unit) {
+        vm.pageCommands.collect { d ->
+            val t = pagerState.currentPage + d
+            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t)
+        }
+    }
+    LaunchedEffect(pagerState) { snapshotFlow { pagerState.currentPage }.collect { vm.currentPage = it } }
 
     val edge by remember {
         derivedStateOf {
@@ -112,7 +122,7 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
 
     Box(
         Modifier.fillMaxSize().background(HomeScrim)
-            .verticalSwipe(onUp = { vm.overlay = Overlay.DRAWER }, onDown = { vm.overlay = Overlay.SEARCH })
+            .homeGestures(vm, s)
     ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             header?.invoke()
@@ -122,8 +132,16 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val cellW = maxWidth / s.cols
                             val cellH = maxHeight / s.rows
-                            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = { vm.homeMenu = true }) })
-                            items.filter { it.container == Container.DESKTOP && it.page == page && it.parentId == null }.forEach { item ->
+                            Box(Modifier.fillMaxSize().emptySpaceGestures(vm))
+                            if (s.showWidgetsOnHome) items.filter {
+                                it.container == Container.DESKTOP && it.page == page && it.parentId == null &&
+                                    (it.type == ItemType.WIDGET || it.type == ItemType.WIDGET_STACK) && !WidgetStyle.parse(it.extra).hidden
+                            }.forEach { w ->
+                                key(w.id) {
+                                    WidgetItem(vm, w, items, cellW * w.spanX, cellH * w.spanY, Modifier.offset(cellW * w.cellX, cellH * w.cellY).size(cellW * w.spanX, cellH * w.spanY))
+                                }
+                            }
+                            items.filter { it.container == Container.DESKTOP && it.page == page && it.parentId == null && it.type != ItemType.WIDGET && it.type != ItemType.WIDGET_STACK }.forEach { item ->
                                 key(item.id) {
                                     HomeCell(
                                         vm, item, drag, s, items, appMap, ::finishDrag,
@@ -198,6 +216,17 @@ private fun HomeCell(
         modifier.onGloballyPositioned { pos = it.positionInRoot(); size = it.size }
             .alpha(if (dragging) 0.25f else 1f)
             .pointerInput(item.id) { detectTapGestures(onTap = { vm.openItem(item) }) }
+            .pointerInput(item.id) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = {
+                        if (total < -70f && drag.item == null)
+                            vm.perform(if (item.type == ItemType.FOLDER) GestureType.FOLDER_SWIPE_UP else GestureType.ITEM_SWIPE_UP, item)
+                    },
+                    onDragCancel = { total = 0f }
+                ) { _, dy -> total += dy }
+            }
             .pointerInput(item.id, s.locked) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { if (!s.locked) { drag.begin(item, pos, size) } else { vm.homeItemMenu = item } },

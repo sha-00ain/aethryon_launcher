@@ -7,12 +7,16 @@ object Container {
     const val DESKTOP = "DESKTOP"
     const val DOCK = "DOCK"
     const val FOLDER = "FOLDER"
+    const val PANEL = "PANEL"     // widget panel sections (page = section index)
+    const val STACK = "STACK"     // widget stack members (parentId = stack id)
 }
 
 object ItemType {
     const val APP = "APP"
     const val FOLDER = "FOLDER"
     const val SHORTCUT = "SHORTCUT"
+    const val WIDGET = "WIDGET"
+    const val WIDGET_STACK = "WIDGET_STACK"
 }
 
 /** Single workspace table shared by every layout mode. */
@@ -27,7 +31,10 @@ data class HomeItemEntity(
     val component: String? = null,   // flattened ComponentName for APP
     val title: String? = null,       // folder name / shortcut title
     val parentId: Long? = null,      // folder id for FOLDER container
-    val extra: String? = null        // url for website shortcuts
+    val extra: String? = null,       // shortcut target, or widget style
+    val spanX: Int = 1,
+    val spanY: Int = 1,
+    val widgetId: Int = -1
 )
 
 @Entity(tableName = "favorites")
@@ -50,3 +57,20 @@ data class AppCategoryEntity(val key: String, val categoryId: Long)
 
 @Entity(tableName = "search_history")
 data class SearchHistoryEntity(@PrimaryKey val query: String, val time: Long)
+
+@Entity(tableName = "search_aliases")
+data class SearchAliasEntity(@PrimaryKey val alias: String, val key: String)
+
+@Entity(tableName = "search_excluded")
+data class SearchExcludedEntity(@PrimaryKey val key: String)
+
+@Entity(tableName = "web_providers")
+data class WebProviderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val url: String,
+    val keyword: String = ""
+)
+
+@Entity(tableName = "app_order")
+data class AppOrderEntity(@PrimaryKey val key: String, val position: Int)

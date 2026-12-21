@@ -26,8 +26,9 @@ fun MinimalHome(vm: MainViewModel, s: LauncherSettings) {
     val favs by vm.favorites.collectAsStateWithLifecycle()
     Box(
         Modifier.fillMaxSize().background(HomeScrim)
-            .verticalSwipe(onUp = { vm.overlay = Overlay.DRAWER }, onDown = { vm.overlay = Overlay.SEARCH })
+            .homeGestures(vm, s)
     ) {
+        Box(Modifier.fillMaxSize().emptySpaceGestures(vm))
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 28.dp, vertical = 16.dp)) {
             ClockHeader(s, Color.White)
             Spacer(Modifier.weight(1f))
@@ -49,6 +50,7 @@ fun MinimalHome(vm: MainViewModel, s: LauncherSettings) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Text("All apps", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { vm.overlay = Overlay.DRAWER }.padding(vertical = 8.dp))
                 Text("Search", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { vm.overlay = Overlay.SEARCH }.padding(vertical = 8.dp))
+                Text("Quick", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { vm.overlay = Overlay.QUICK_PANEL }.padding(vertical = 8.dp))
                 Text("Settings", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { vm.overlay = Overlay.SETTINGS }.padding(vertical = 8.dp))
             }
         }
@@ -59,7 +61,8 @@ fun MinimalHome(vm: MainViewModel, s: LauncherSettings) {
 fun SmartHome(vm: MainViewModel, s: LauncherSettings) {
     val sections by vm.categorized.collectAsStateWithLifecycle()
     val favs by vm.favorites.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(HomeScrim)) {
+    Box(Modifier.fillMaxSize().background(HomeScrim).homeGestures(vm, s)) {
+        Box(Modifier.fillMaxSize().emptySpaceGestures(vm))
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 16.dp)) {
             ClockHeader(s, Color.White, Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.weight(1f)) {

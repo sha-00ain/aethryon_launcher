@@ -14,6 +14,10 @@ enum class DrawerMode(val title: String) {
     RECENT("Recent"), FREQUENT("Frequent"), FAVORITES("Favorites")
 }
 
+enum class DrawerSort(val title: String) { ALPHA("A–Z"), ALPHA_DESC("Z–A"), NEWEST("Newest"), CUSTOM("Custom") }
+
+enum class NotifMode(val title: String) { OFF("Off"), DOT("Dot"), COUNT("Count") }
+
 data class LauncherSettings(
     val onboardingDone: Boolean = false,
     val layout: LayoutMode = LayoutMode.CLASSIC,
@@ -52,5 +56,35 @@ data class LauncherSettings(
     val searchSettings: Boolean = true,
     val searchCalculator: Boolean = true,
     val searchWeb: Boolean = true,
-    val searchHistory: Boolean = true
+    val searchHistory: Boolean = true,
+    val searchShortcuts: Boolean = true,
+    val searchFiles: Boolean = false,
+    val providerOrder: String = "APP,CONTACT,SHORTCUT,SETTING,FILE,HISTORY,WEB",
+    val searchGroup: Boolean = true,
+    val searchMaxPerGroup: Int = 6,
+    val searchIconDp: Int = 40,
+    val searchSquare: Boolean = false,
+    val searchFilters: Boolean = true,
+    // Drawer
+    val drawerSort: DrawerSort = DrawerSort.ALPHA,
+    // Gestures
+    val gestures: Map<String, String> = emptyMap(),
+    val gestureThresholdDp: Int = 56,
+    val pinchPercent: Int = 20,
+    val gestureAnimations: Boolean = true,
+    // Widgets
+    val showWidgetsOnHome: Boolean = true,
+    val panelSections: Int = 1,
+    // Notifications
+    val notifMode: NotifMode = NotifMode.DOT,
+    val notifPreviews: Boolean = true,
+    val notifDisabledApps: Set<String> = emptySet(),
+    // Quick panel
+    val quickFavorites: Boolean = true,
+    val quickFrequent: Boolean = true,
+    val quickRecent: Boolean = true,
+    val quickShortcuts: Boolean = true,
+    val quickActions: Boolean = true,
+    val quickDeviceSettings: Boolean = true,
+    val quickNotifications: Boolean = true
 )

@@ -1,8 +1,5 @@
 package com.aethryon.launcher.ui
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,9 +24,9 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val history by vm.historyList.collectAsStateWithLifecycle()
+    val frequent by vm.frequentApps.collectAsStateWithLifecycle()
     var hidden by remember { mutableStateOf(setOf<ResultKind>()) }
     val focus = remember { FocusRequester() }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.contactsPermissionChanged() }
 
     LaunchedEffect(Unit) {
         vm.loadHistory()
@@ -40,31 +37,42 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
         OutlinedTextField(
             value = query, onValueChange = { vm.query.value = it }, singleLine = true,
             placeholder = { Text("Search apps, contacts, settings, math…") },
-            shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus)
+            shape = if (s.searchSquare) RoundedCornerShape(6.dp) else RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus)
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            items(listOf(ResultKind.APP, ResultKind.CONTACT, ResultKind.SETTING, ResultKind.WEB)) { k ->
+        if (s.searchFilters) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            items(listOf(ResultKind.APP, ResultKind.CONTACT, ResultKind.SHORTCUT, ResultKind.SETTING, ResultKind.FILE, ResultKind.WEB)) { k ->
                 FilterChip(selected = k !in hidden, onClick = { hidden = if (k in hidden) hidden - k else hidden + k }, label = { Text(k.title) })
             }
         }
         LazyColumn(Modifier.weight(1f)) {
             if (query.isBlank()) {
+                if (frequent.isNotEmpty()) {
+                    item { Text("Suggested", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(frequent.take(8), key = { it.key }) { a ->
+                                AppCell(vm, a, 44.dp, true, 11, MaterialTheme.colorScheme.onBackground, Modifier.width(70.dp),
+                                    onClick = { vm.launchApp(a); vm.overlay = Overlay.NONE }, onLongClick = { vm.sheetApp = a })
+                            }
+                        }
+                    }
+                }
                 if (history.isNotEmpty()) {
                     item { Text("Recent searches", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
                     items(history) { h -> Text(h, fontSize = 18.sp, modifier = Modifier.fillMaxWidth().clickable { vm.query.value = h }.padding(vertical = 10.dp)) }
                 }
             } else {
-                if (s.searchContacts && !vm.hasContactsPermission()) item {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Contacts search is off.", modifier = Modifier.weight(1f), fontSize = 13.sp)
-                        TextButton(onClick = { permLauncher.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow") }
-                    }
-                }
                 val shown = results.filter { it.kind !in hidden }
-                val grouped = shown.groupBy { it.kind }.toSortedMap(compareByDescending<ResultKind> { it.priority })
-                grouped.forEach { (kind, list) ->
-                    item(key = "k" + kind.name) { Text(kind.title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
-                    items(list.take(if (kind == ResultKind.APP) 12 else 6)) { r -> ResultRow(vm, r) }
+                if (s.searchGroup) {
+                    val grouped = shown.groupBy { it.kind }
+                    val order = s.providerOrder.split(',')
+                    grouped.entries.sortedBy { e -> if (e.key == ResultKind.CALC) -1 else order.indexOf(e.key.name).let { i -> if (i < 0) 99 else i } }.forEach { (kind, list) ->
+                        item(key = "k" + kind.name) { Text(kind.title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                        items(list.take(s.searchMaxPerGroup)) { r -> ResultRow(vm, s, r) }
+                    }
+                } else {
+                    items(shown.take(s.searchMaxPerGroup * 3)) { r -> ResultRow(vm, s, r) }
                 }
                 if (shown.isEmpty()) item { Text("No results", modifier = Modifier.padding(16.dp)) }
             }
@@ -73,13 +81,19 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
 }
 
 @Composable
-private fun ResultRow(vm: MainViewModel, r: SearchResult) {
-    Row(Modifier.fillMaxWidth().clickable { vm.onResult(r); if (r.kind == ResultKind.APP) vm.overlay = Overlay.NONE }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        r.app?.let { AppIcon(vm, it, 40.dp); Spacer(Modifier.width(14.dp)) }
+private fun ResultRow(vm: MainViewModel, s: LauncherSettings, r: SearchResult) {
+    Row(
+        Modifier.fillMaxWidth().clickable { vm.onResult(r); if (r.kind == ResultKind.APP || r.kind == ResultKind.SHORTCUT) vm.overlay = Overlay.NONE }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        r.app?.let { AppIcon(vm, it, s.searchIconDp.dp); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) {
             Text(r.title, fontSize = if (r.kind == ResultKind.CALC) 28.sp else 18.sp, maxLines = 2)
             r.subtitle?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)) }
         }
-        if (r.kind == ResultKind.CONTACT) TextButton(onClick = { r.payload?.let { vm.messageContact(it) } }) { Text("Message") }
+        if (r.kind == ResultKind.CONTACT) {
+            TextButton(onClick = { r.payload?.let { vm.messageContact(it) } }) { Text("Message") }
+            r.extra?.let { mail -> TextButton(onClick = { vm.emailContact(mail) }) { Text("Email") } }
+        }
     }
 }

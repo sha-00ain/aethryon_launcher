@@ -53,6 +53,9 @@ class AppRepository @Inject constructor(@ApplicationContext private val context:
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     private val iconCache = LruCache<String, ImageBitmap>(300)
+
+    /** Hook for per-app icon overrides / icon packs (used by the icon customization milestone). */
+    @Volatile var iconOverride: ((AppInfo) -> android.graphics.drawable.Drawable?)? = null
     private var refreshJob: Job? = null
 
     private val callback = object : LauncherApps.Callback() {
@@ -99,7 +102,8 @@ class AppRepository @Inject constructor(@ApplicationContext private val context:
 
     suspend fun loadIcon(app: AppInfo): ImageBitmap? = iconCache.get(app.key) ?: withContext(Dispatchers.IO) {
         try {
-            val bmp = pm.getActivityIcon(app.component).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+            val drawable = iconOverride?.invoke(app) ?: pm.getActivityIcon(app.component)
+            val bmp = drawable.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
             bmp.asImageBitmap().also { iconCache.put(app.key, it) }
         } catch (e: Exception) {
             try {
@@ -136,6 +140,21 @@ class AppRepository @Inject constructor(@ApplicationContext private val context:
             )
         launcherApps.getShortcuts(q, user)?.take(5) ?: emptyList()
     } catch (e: Exception) { emptyList() }
+
+    fun findShortcut(pkg: String, id: String): ShortcutInfo? = try {
+        val q = LauncherApps.ShortcutQuery().setPackage(pkg).setShortcutIds(listOf(id)).setQueryFlags(
+            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+        )
+        launcherApps.getShortcuts(q, user)?.firstOrNull()
+    } catch (e: Exception) { null }
+
+    fun appNotificationSettings(packageName: String): Boolean = try {
+        context.startActivity(
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (e: Exception) { false }
 
     fun startShortcut(info: ShortcutInfo): Boolean = try {
         launcherApps.startShortcut(info, null, null)

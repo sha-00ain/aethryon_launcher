@@ -44,3 +44,33 @@ class WorkspaceTest {
         assertEquals(2, Workspace.freeDockSlot(items, 0))
     }
 }
+
+class WorkspaceSpanTest {
+    private fun widget(id: Long, x: Int, y: Int, sx: Int, sy: Int) =
+        HomeItemEntity(id = id, container = Container.DESKTOP, page = 0, cellX = x, cellY = y, type = ItemType.WIDGET, spanX = sx, spanY = sy, widgetId = 5)
+
+    @Test fun widgetOccupiesAllItsCells() {
+        val items = listOf(widget(1, 1, 1, 2, 2))
+        assertNotNull(Workspace.occupant(items, Container.DESKTOP, 0, 2, 2))
+        assertNull(Workspace.occupant(items, Container.DESKTOP, 0, 3, 3))
+    }
+
+    @Test fun fitsRejectsOverlapAndOutOfBounds() {
+        val items = listOf(widget(1, 0, 0, 2, 2))
+        assertFalse(Workspace.fits(items, 0, 1, 1, 2, 2, 4, 4))
+        assertTrue(Workspace.fits(items, 0, 2, 0, 2, 2, 4, 4))
+        assertFalse(Workspace.fits(items, 0, 3, 3, 2, 2, 4, 4))
+        assertTrue(Workspace.fits(items, 0, 0, 0, 3, 3, 4, 4, excludeId = 1))
+    }
+
+    @Test fun firstFreeRectSkipsWidget() {
+        val items = listOf(widget(1, 0, 0, 2, 2))
+        assertEquals(Triple(0, 2, 0), Workspace.firstFreeRect(items, 0, 1, 2, 2, 4, 4))
+    }
+
+    @Test fun stackMembersAreNotOnTheGrid() {
+        val member = HomeItemEntity(id = 2, container = Container.STACK, parentId = 1, type = ItemType.WIDGET, widgetId = 6)
+        assertNull(Workspace.occupant(listOf(member), Container.DESKTOP, 0, 0, 0))
+        assertEquals(1, Workspace.stackMembers(listOf(member), 1).size)
+    }
+}

@@ -129,42 +129,38 @@ fun SettingsScreen(vm: MainViewModel, s: LauncherSettings) {
                 Header("App drawer")
                 ChoiceRow("Default view", DrawerMode.values().toList(), s.drawerMode, { it.title }) { vm.set(Keys.drawerMode, it.name) }
                 SliderRow("Grid columns", s.drawerColumns, 3..6) { vm.set(Keys.drawerColumns, it) }
+                ChoiceRow("Sort (grid and list views)", DrawerSort.values().toList(), s.drawerSort, { it.title }) { vm.set(Keys.drawerSort, it.name) }
                 LinkRow("Hidden apps", "Restore apps you hid") { vm.overlay = Overlay.HIDDEN_APPS }
 
                 Header("Categories")
                 SwitchRow("Automatic categorization", "Uses app metadata only, computed locally", s.autoCategorize) { vm.set(Keys.autoCategorize, it) }
                 LinkRow("Manage categories", "Create, rename, reorder and delete") { vm.overlay = Overlay.CATEGORIES }
 
-                Header("Search providers")
-                SwitchRow("Apps", null, s.searchApps) { vm.set(Keys.searchApps, it) }
-                SwitchRow("Contacts", if (contactsOk) "Permission granted" else "Needs contacts permission", s.searchContacts) {
-                    vm.set(Keys.searchContacts, it)
-                    if (it && !vm.hasContactsPermission()) contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
-                }
-                if (!contactsOk) LinkRow("Grant contacts permission") { contactsLauncher.launch(Manifest.permission.READ_CONTACTS); contactsOk = vm.hasContactsPermission() }
-                SwitchRow("System settings", null, s.searchSettings) { vm.set(Keys.searchSettings, it) }
-                SwitchRow("Calculator", null, s.searchCalculator) { vm.set(Keys.searchCalculator, it) }
-                SwitchRow("Web search", null, s.searchWeb) { vm.set(Keys.searchWeb, it) }
-                SwitchRow("Search history", "Stored only on this device", s.searchHistory) { vm.set(Keys.searchHistory, it) }
-                SwitchRow("Open keyboard automatically", null, s.keyboardAutoOpen) { vm.set(Keys.keyboardAutoOpen, it) }
-                ChoiceRow("Web provider", webPresets, webPresets.firstOrNull { it.second == s.webProviderUrl } ?: ("Custom" to s.webProviderUrl), { it.first }) {
-                    vm.set(Keys.webProviderName, it.first); vm.set(Keys.webProviderUrl, it.second)
-                }
-                OutlinedTextField(customName, { customName = it }, singleLine = true, label = { Text("Custom provider name") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                OutlinedTextField(customUrl, { customUrl = it }, singleLine = true, label = { Text("Custom URL (use %s for the query)") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                TextButton(onClick = {
-                    if (customUrl.contains("%s") && (customUrl.startsWith("https://") || customUrl.startsWith("http://")) && customName.isNotBlank()) {
-                        vm.set(Keys.webProviderName, customName.trim()); vm.set(Keys.webProviderUrl, customUrl.trim())
-                    }
-                }) { Text("Save custom provider") }
-                LinkRow("Clear search history") { vm.clearSearchHistory() }
+                Header("Search")
+                LinkRow("Search providers and appearance", "Providers, priority, web providers, aliases, exclusions, history") { vm.overlay = Overlay.SEARCH_SETTINGS }
+
+                Header("Gestures, shortcuts and widgets")
+                LinkRow("Gestures", "Assign actions to taps, swipes and pinches") { vm.overlay = Overlay.GESTURES }
+                LinkRow("Shortcuts", "Website, system, app shortcuts and app actions") { vm.overlay = Overlay.SHORTCUTS }
+                LinkRow("Widgets", "Home widgets, widget panel, appearance") { vm.overlay = Overlay.WIDGETS_SETTINGS }
+                LinkRow("Notifications", "Access, dots, previews, per-app switches") { vm.overlay = Overlay.NOTIFICATIONS }
+
+                Header("Quick panel")
+                SwitchRow("Launcher actions", null, s.quickActions) { vm.set(Keys.quickActions, it) }
+                SwitchRow("Favorites", null, s.quickFavorites) { vm.set(Keys.quickFavorites, it) }
+                SwitchRow("Frequently used", null, s.quickFrequent) { vm.set(Keys.quickFrequent, it) }
+                SwitchRow("Recent apps", null, s.quickRecent) { vm.set(Keys.quickRecent, it) }
+                SwitchRow("App shortcuts", null, s.quickShortcuts) { vm.set(Keys.quickShortcuts, it) }
+                SwitchRow("Device settings shortcuts", null, s.quickDeviceSettings) { vm.set(Keys.quickDeviceSettings, it) }
+                SwitchRow("Notification previews", null, s.quickNotifications) { vm.set(Keys.quickNotifications, it) }
+                LinkRow("Open quick panel") { vm.overlay = Overlay.QUICK_PANEL }
 
                 Header("Reset")
                 if (!confirmReset) LinkRow("Reset all settings", "Apps, folders and favorites are kept") { confirmReset = true }
                 else Row { TextButton(onClick = { vm.resetAllSettings(); confirmReset = false }) { Text("Confirm reset") }; TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
 
                 Header("About")
-                Text("Aethryon 0.2.0 · free, no ads, no tracking. Gestures, widgets and notifications arrive in the next build step.", fontSize = 13.sp)
+                Text("Aethryon 0.2.0 · free, no ads, no tracking.", fontSize = 13.sp)
                 Spacer(Modifier.height(32.dp))
             }
         }

@@ -48,6 +48,31 @@ object Keys {
     val searchCalculator = booleanPreferencesKey("s_calc")
     val searchWeb = booleanPreferencesKey("s_web")
     val searchHistory = booleanPreferencesKey("s_history")
+    val searchShortcuts = booleanPreferencesKey("s_shortcuts")
+    val searchFiles = booleanPreferencesKey("s_files")
+    val providerOrder = stringPreferencesKey("provider_order")
+    val searchGroup = booleanPreferencesKey("s_group")
+    val searchMaxPerGroup = intPreferencesKey("s_max")
+    val searchIconDp = intPreferencesKey("s_icon")
+    val searchSquare = booleanPreferencesKey("s_square")
+    val searchFilters = booleanPreferencesKey("s_filters")
+    val drawerSort = stringPreferencesKey("drawer_sort")
+    val gestures = stringPreferencesKey("gestures")
+    val gestureThresholdDp = intPreferencesKey("g_threshold")
+    val pinchPercent = intPreferencesKey("g_pinch")
+    val gestureAnimations = booleanPreferencesKey("g_anim")
+    val showWidgetsOnHome = booleanPreferencesKey("w_home")
+    val panelSections = intPreferencesKey("w_sections")
+    val notifMode = stringPreferencesKey("n_mode")
+    val notifPreviews = booleanPreferencesKey("n_previews")
+    val notifDisabledApps = stringSetPreferencesKey("n_disabled")
+    val quickFavorites = booleanPreferencesKey("q_fav")
+    val quickFrequent = booleanPreferencesKey("q_freq")
+    val quickRecent = booleanPreferencesKey("q_recent")
+    val quickShortcuts = booleanPreferencesKey("q_shortcuts")
+    val quickActions = booleanPreferencesKey("q_actions")
+    val quickDeviceSettings = booleanPreferencesKey("q_device")
+    val quickNotifications = booleanPreferencesKey("q_notif")
 }
 
 private inline fun <reified E : Enum<E>> Preferences.enumOr(key: Preferences.Key<String>, default: E): E =
@@ -93,7 +118,32 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
                 searchSettings = p[Keys.searchSettings] ?: d.searchSettings,
                 searchCalculator = p[Keys.searchCalculator] ?: d.searchCalculator,
                 searchWeb = p[Keys.searchWeb] ?: d.searchWeb,
-                searchHistory = p[Keys.searchHistory] ?: d.searchHistory
+                searchHistory = p[Keys.searchHistory] ?: d.searchHistory,
+                searchShortcuts = p[Keys.searchShortcuts] ?: d.searchShortcuts,
+                searchFiles = p[Keys.searchFiles] ?: d.searchFiles,
+                providerOrder = p[Keys.providerOrder] ?: d.providerOrder,
+                searchGroup = p[Keys.searchGroup] ?: d.searchGroup,
+                searchMaxPerGroup = p[Keys.searchMaxPerGroup] ?: d.searchMaxPerGroup,
+                searchIconDp = p[Keys.searchIconDp] ?: d.searchIconDp,
+                searchSquare = p[Keys.searchSquare] ?: d.searchSquare,
+                searchFilters = p[Keys.searchFilters] ?: d.searchFilters,
+                drawerSort = p.enumOr(Keys.drawerSort, d.drawerSort),
+                gestures = com.aethryon.launcher.domain.GestureEngine.decode(p[Keys.gestures]),
+                gestureThresholdDp = p[Keys.gestureThresholdDp] ?: d.gestureThresholdDp,
+                pinchPercent = p[Keys.pinchPercent] ?: d.pinchPercent,
+                gestureAnimations = p[Keys.gestureAnimations] ?: d.gestureAnimations,
+                showWidgetsOnHome = p[Keys.showWidgetsOnHome] ?: d.showWidgetsOnHome,
+                panelSections = p[Keys.panelSections] ?: d.panelSections,
+                notifMode = p.enumOr(Keys.notifMode, d.notifMode),
+                notifPreviews = p[Keys.notifPreviews] ?: d.notifPreviews,
+                notifDisabledApps = p[Keys.notifDisabledApps] ?: d.notifDisabledApps,
+                quickFavorites = p[Keys.quickFavorites] ?: d.quickFavorites,
+                quickFrequent = p[Keys.quickFrequent] ?: d.quickFrequent,
+                quickRecent = p[Keys.quickRecent] ?: d.quickRecent,
+                quickShortcuts = p[Keys.quickShortcuts] ?: d.quickShortcuts,
+                quickActions = p[Keys.quickActions] ?: d.quickActions,
+                quickDeviceSettings = p[Keys.quickDeviceSettings] ?: d.quickDeviceSettings,
+                quickNotifications = p[Keys.quickNotifications] ?: d.quickNotifications
             )
         }
 

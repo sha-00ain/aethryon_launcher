@@ -10,6 +10,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import com.aethryon.launcher.domain.WidgetStyle
+import com.aethryon.launcher.data.settings.DrawerSort
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -34,6 +38,8 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
     val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     val cats by vm.customCategories.collectAsStateWithLifecycle()
     val assigns by vm.assignments.collectAsStateWithLifecycle()
+    val notifs by vm.notifications.collectAsStateWithLifecycle()
+    val excluded by vm.excluded.collectAsStateWithLifecycle()
 
     // ----- app action sheet -----
     vm.sheetApp?.let { app ->
@@ -45,6 +51,12 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     shortcuts.forEach { sc -> MenuItem(sc.shortLabel?.toString() ?: "Shortcut") { vm.startShortcut(sc); vm.sheetApp = null; vm.overlay = Overlay.NONE } }
+                    if (s.notifPreviews) notifs.filter { it.pkg == app.packageName && !it.summary }.take(3).forEach { n ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text((n.title ?: "") + (n.text?.let { " · $it" } ?: ""), fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                            if (n.clearable) TextButton(onClick = { vm.dismissNotification(n.key) }) { Text("✕") }
+                        }
+                    }
                     MenuItem("App info") { vm.openAppInfo(app); vm.sheetApp = null }
                     MenuItem("Uninstall") { vm.uninstall(app); vm.sheetApp = null }
                     MenuItem("Add to home screen") { vm.addAppToHome(app); vm.sheetApp = null }
@@ -52,10 +64,29 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                     MenuItem(if (vm.isFavorite(app)) "Remove from favorites" else "Add to favorites") { vm.toggleFavorite(app); vm.sheetApp = null }
                     MenuItem("Rename") { vm.renameApp = app; vm.sheetApp = null }
                     MenuItem("Categories…") { vm.categoryApp = listOf(app); vm.sheetApp = null }
+                    MenuItem("Search alias…") { vm.aliasApp = app; vm.sheetApp = null }
+                    MenuItem(if (app.key in excluded) "Include in search" else "Exclude from search") { vm.setExcluded(app.key, app.key !in excluded); vm.sheetApp = null }
+                    MenuItem("Notification settings") { vm.openAppNotifSettings(app); vm.sheetApp = null }
+                    if (s.drawerSort == DrawerSort.CUSTOM) {
+                        MenuItem("Move earlier in drawer") { vm.moveCustom(app, -1) }
+                        MenuItem("Move later in drawer") { vm.moveCustom(app, 1) }
+                    }
                     MenuItem("Hide from Aethryon") { vm.hide(app); vm.sheetApp = null }
                     MenuItem("Select multiple") { vm.selection = setOf(app.key); vm.sheetApp = null }
                 }
             }
+        )
+    }
+
+    // ----- search alias -----
+    vm.aliasApp?.let { app ->
+        var text by remember(app.key) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { vm.aliasApp = null },
+            title = { Text("Search alias for ${app.label}") },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Alias, e.g. \"cam\"") }) },
+            confirmButton = { TextButton(onClick = { vm.setAlias(app, text); vm.aliasApp = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { vm.aliasApp = null }) { Text("Cancel") } }
         )
     }
 
@@ -107,7 +138,11 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                     MenuItem("Remove last page") { vm.removeLastPage(); vm.homeMenu = false }
                     if (canUndo) MenuItem("Undo") { vm.undo(); vm.homeMenu = false }
                     if (canRedo) MenuItem("Redo") { vm.redo(); vm.homeMenu = false }
+                    MenuItem("Add widget") { vm.openWidgetPicker("HOME"); vm.homeMenu = false }
+                    MenuItem("Widget panel") { vm.overlay = Overlay.WIDGET_PANEL; vm.homeMenu = false }
+                    MenuItem("Quick panel") { vm.overlay = Overlay.QUICK_PANEL; vm.homeMenu = false }
                     MenuItem("Add website shortcut") { vm.shortcutDialog = true; vm.homeMenu = false }
+                    MenuItem("Shortcuts and gestures") { vm.overlay = Overlay.SHORTCUTS; vm.homeMenu = false }
                     MenuItem(if (s.locked) "Unlock home screen" else "Lock home screen") { vm.set(Keys.locked, !s.locked); vm.homeMenu = false }
                     MenuItem("Layouts") { vm.overlay = Overlay.LAYOUTS; vm.homeMenu = false }
                     MenuItem("Settings") { vm.overlay = Overlay.SETTINGS; vm.homeMenu = false }
@@ -140,7 +175,7 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
         val shortcuts = remember(item.id) { app?.let { vm.shortcutsFor(it) } ?: emptyList() }
         AlertDialog(
             onDismissRequest = { vm.homeItemMenu = null },
-            title = { Text(app?.label ?: item.title ?: "Item") },
+            title = { Text(app?.label ?: item.title ?: if (item.type == ItemType.WIDGET || item.type == ItemType.WIDGET_STACK) "Widget" else "Item") },
             confirmButton = {},
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -148,6 +183,16 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                         ItemType.FOLDER -> {
                             MenuItem("Open") { vm.openFolderId = item.id; vm.homeItemMenu = null }
                             MenuItem("Dissolve folder") { vm.deleteFolder(item.id); vm.homeItemMenu = null }
+                        }
+                        ItemType.WIDGET, ItemType.WIDGET_STACK -> {
+                            MenuItem("Resize / move") { vm.widgetEditItem = item; vm.homeItemMenu = null }
+                            MenuItem("Appearance") { vm.widgetStyleItem = item; vm.homeItemMenu = null }
+                            if (item.type == ItemType.WIDGET && item.container == Container.DESKTOP) MenuItem("Stack with other widgets") { vm.makeStack(item.id); vm.homeItemMenu = null }
+                            if (item.type == ItemType.WIDGET_STACK) {
+                                MenuItem("Add widget to stack") { vm.openWidgetPicker("STACK", item.id); vm.homeItemMenu = null }
+                                MenuItem("Next widget in stack") { vm.cycleStack(item.id, 1) }
+                            }
+                            if (item.type == ItemType.WIDGET && vm.widgets.info(item.widgetId) == null) MenuItem("Rebind widget") { vm.rebindWidget(item); vm.homeItemMenu = null }
                         }
                         ItemType.APP -> if (app != null) {
                             shortcuts.forEach { sc -> MenuItem(sc.shortLabel?.toString() ?: "Shortcut") { vm.startShortcut(sc); vm.homeItemMenu = null } }
@@ -189,6 +234,70 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                     }
                 }
             }
+        }
+    }
+
+    // ----- widget size / move -----
+    vm.widgetEditItem?.let { w0 ->
+        val w = items.find { it.id == w0.id }
+        if (w == null) { vm.widgetEditItem = null } else {
+            val panel = w.container == Container.PANEL
+            AlertDialog(
+                onDismissRequest = { vm.widgetEditItem = null },
+                title = { Text("Resize / move") },
+                confirmButton = { TextButton(onClick = { vm.widgetEditItem = null }) { Text("Done") } },
+                text = {
+                    Column {
+                        if (!panel) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Width ${w.spanX}", Modifier.weight(1f))
+                            TextButton(onClick = { vm.resizeWidget(w.id, -1, 0) }) { Text("−") }
+                            TextButton(onClick = { vm.resizeWidget(w.id, 1, 0) }) { Text("+") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Height ${w.spanY}", Modifier.weight(1f))
+                            TextButton(onClick = { vm.resizeWidget(w.id, 0, -1) }) { Text("−") }
+                            TextButton(onClick = { vm.resizeWidget(w.id, 0, 1) }) { Text("+") }
+                        }
+                        Text(if (panel) "Order in panel" else "Move", modifier = Modifier.padding(top = 8.dp))
+                        Row {
+                            if (!panel) TextButton(onClick = { vm.moveWidget(w.id, -1, 0) }) { Text("←") }
+                            TextButton(onClick = { vm.moveWidget(w.id, 0, -1) }) { Text("↑") }
+                            TextButton(onClick = { vm.moveWidget(w.id, 0, 1) }) { Text("↓") }
+                            if (!panel) TextButton(onClick = { vm.moveWidget(w.id, 1, 0) }) { Text("→") }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    // ----- widget appearance -----
+    vm.widgetStyleItem?.let { w0 ->
+        val w = items.find { it.id == w0.id }
+        if (w == null) { vm.widgetStyleItem = null } else {
+            val st = WidgetStyle.parse(w.extra)
+            var pad by remember(w.id) { mutableFloatStateOf(st.padDp.toFloat()) }
+            var radius by remember(w.id) { mutableFloatStateOf(st.radiusDp.toFloat()) }
+            AlertDialog(
+                onDismissRequest = { vm.widgetStyleItem = null },
+                title = { Text("Widget appearance") },
+                confirmButton = { TextButton(onClick = { vm.widgetStyleItem = null }) { Text("Done") } },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Spacing: ${pad.toInt()} dp")
+                        Slider(pad, { pad = it }, valueRange = 0f..32f, onValueChangeFinished = { vm.updateWidgetStyle(w.id, WidgetStyle.parse(w.extra).copy(padDp = pad.toInt())) })
+                        Text("Corner radius: ${radius.toInt()} dp")
+                        Slider(radius, { radius = it }, valueRange = 0f..48f, onValueChangeFinished = { vm.updateWidgetStyle(w.id, WidgetStyle.parse(w.extra).copy(radiusDp = radius.toInt())) })
+                        Text("Background")
+                        Row {
+                            listOf("None" to 0L, "Dim" to 0x66000000L, "Light" to 0x44FFFFFFL, "Dark" to 0xFF1B1340L, "White" to 0xFFFFFFFFL).forEach { (n, c) ->
+                                TextButton(onClick = { vm.updateWidgetStyle(w.id, WidgetStyle.parse(w.extra).copy(bg = c)) }) { Text(n, fontSize = 12.sp) }
+                            }
+                        }
+                        Text("Not every widget supports a custom background; the box is drawn behind the widget.", fontSize = 11.sp)
+                    }
+                }
+            )
         }
     }
 }
