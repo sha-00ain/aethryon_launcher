@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,13 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// Release signing comes from environment variables or an untracked keystore.properties. Nothing secret is committed.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, key: String): String? = System.getenv(env) ?: keystoreProps.getProperty(key)
 
 android {
     namespace = "com.aethryon.launcher"
@@ -14,19 +23,30 @@ android {
         applicationId = "com.aethryon.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    buildTypes {
-        debug {
-            isMinifyEnabled = false
+    val storeFile = signingValue("AETHRYON_KEYSTORE", "storeFile")
+    signingConfigs {
+        if (storeFile != null && file(storeFile).exists()) {
+            create("release") {
+                this.storeFile = file(storeFile)
+                storePassword = signingValue("AETHRYON_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("AETHRYON_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("AETHRYON_KEY_PASSWORD", "keyPassword")
+            }
         }
+    }
+
+    buildTypes {
+        debug { isMinifyEnabled = false }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }   // unsigned when no key is configured
         }
     }
     compileOptions {
@@ -40,10 +60,20 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
+    implementation(project(":core:settings"))
+    implementation(project(":core:design"))
+    implementation(project(":core:performance"))
+    implementation(project(":core:platform"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
+    implementation(libs.androidx.splashscreen)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
@@ -53,18 +83,15 @@ dependencies {
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
-    ksp(libs.room.compiler)
-
     implementation(libs.datastore.preferences)
-
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
-
     implementation(libs.coroutines.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }

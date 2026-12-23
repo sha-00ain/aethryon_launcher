@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,7 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
     val appMap by vm.appByKey.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(pageCount = { s.pageCount })
     val drag = remember { DragState() }
+    val anim = LocalAnim.current
     val density = LocalDensity.current
     var pagerBounds by remember { mutableStateOf(Rect.Zero) }
     var dockBounds by remember { mutableStateOf(Rect.Zero) }
@@ -67,11 +69,11 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
     var infoBounds by remember { mutableStateOf(Rect.Zero) }
     var uninstallBounds by remember { mutableStateOf(Rect.Zero) }
 
-    LaunchedEffect(Unit) { vm.homePressed.collect { pagerState.animateScrollToPage(0) } }
+    LaunchedEffect(Unit) { vm.homePressed.collect { pagerState.animateScrollToPage(0, animationSpec = anim.spec(300)) } }
     LaunchedEffect(Unit) {
         vm.pageCommands.collect { d ->
             val t = pagerState.currentPage + d
-            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t)
+            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t, animationSpec = anim.spec(300))
         }
     }
     LaunchedEffect(pagerState) { snapshotFlow { pagerState.currentPage }.collect { vm.currentPage = it } }
@@ -90,7 +92,7 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
         if (edge != 0) {
             delay(600)
             val t = pagerState.currentPage + edge
-            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t)
+            if (t in 0 until s.pageCount) pagerState.animateScrollToPage(t, animationSpec = anim.spec(300))
         }
     }
 
@@ -120,11 +122,28 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
         }
     }
 
+    val ic by vm.iconCfg.collectAsStateWithLifecycle()
+    val dockRow: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ic.dockPadding.dp, vertical = 6.dp).height(84.dp)
+                .clip(RoundedCornerShape(28.dp)).background(Color(ic.dockBg).copy(alpha = ic.dockAlpha / 100f))
+                .onGloballyPositioned { dockBounds = it.boundsInRoot() }
+        ) {
+            repeat(Workspace.DOCK_SLOTS) { slot ->
+                val item = items.firstOrNull { it.container == Container.DOCK && it.cellX == slot && it.parentId == null }
+                if (item != null) HomeCell(vm, item, drag, s, items, appMap, ::finishDrag, Modifier.weight(1f).fillMaxHeight(), forceNoLabel = true,
+                    iconDp = if (ic.dockIconDp > 0) ic.dockIconDp.dp else null)
+                else Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+    val blurHome = LocalTokens.current.blurHome
     Box(
-        Modifier.fillMaxSize().background(HomeScrim)
+        Modifier.fillMaxSize().background(LocalTokens.current.scrimBrush)
             .homeGestures(vm, s)
     ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+            if (ic.dockTop) dockRow()
             header?.invoke()
             Box(Modifier.weight(1f).padding(s.screenPaddingDp.dp)) {
                 Box(Modifier.fillMaxSize().onGloballyPositioned { pagerBounds = it.boundsInRoot() }) {
@@ -157,26 +176,16 @@ fun ClassicHome(vm: MainViewModel, s: LauncherSettings, header: (@Composable () 
                 repeat(s.pageCount) { i ->
                     Box(
                         Modifier.padding(3.dp).size(if (i == pagerState.currentPage) 8.dp else 6.dp).clip(CircleShape)
-                            .background(if (i == pagerState.currentPage) Color.White else Color(0x88FFFFFF))
+                            .background(if (i == pagerState.currentPage) LocalTokens.current.homeText else Color(0x88FFFFFF))
                     )
                 }
             }
             Text(
-                "⌃", color = Color.White, fontSize = 22.sp, textAlign = TextAlign.Center,
+                "⌃", color = LocalTokens.current.homeText, fontSize = 22.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clickable { vm.overlay = Overlay.DRAWER }
                     .semantics { contentDescription = "Open app drawer" }.padding(vertical = 2.dp)
             )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(84.dp)
-                    .clip(RoundedCornerShape(28.dp)).background(Color(0x33FFFFFF))
-                    .onGloballyPositioned { dockBounds = it.boundsInRoot() }
-            ) {
-                repeat(Workspace.DOCK_SLOTS) { slot ->
-                    val item = items.firstOrNull { it.container == Container.DOCK && it.cellX == slot && it.parentId == null }
-                    if (item != null) HomeCell(vm, item, drag, s, items, appMap, ::finishDrag, Modifier.weight(1f).fillMaxHeight(), forceNoLabel = true)
-                    else Spacer(Modifier.weight(1f))
-                }
-            }
+            if (!ic.dockTop) dockRow()
         }
 
         if (drag.item != null) {
@@ -200,14 +209,14 @@ private fun DropZone(label: String, modifier: Modifier, onBounds: (Rect) -> Unit
         modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xAA000000))
             .onGloballyPositioned { onBounds(it.boundsInRoot()) },
         contentAlignment = Alignment.Center
-    ) { Text(label, color = Color.White, fontSize = 14.sp) }
+    ) { Text(label, color = LocalTokens.current.homeText, fontSize = 14.sp) }
 }
 
 @Composable
 private fun HomeCell(
     vm: MainViewModel, item: HomeItemEntity, drag: DragState, s: LauncherSettings,
     items: List<HomeItemEntity>, appMap: Map<String, AppInfo>, onEnd: () -> Unit,
-    modifier: Modifier, forceNoLabel: Boolean = false
+    modifier: Modifier, forceNoLabel: Boolean = false, iconDp: Dp? = null
 ) {
     var pos by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -229,45 +238,47 @@ private fun HomeCell(
             }
             .pointerInput(item.id, s.locked) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { if (!s.locked) { drag.begin(item, pos, size) } else { vm.homeItemMenu = item } },
+                    onDragStart = { if (!s.locked) { drag.begin(item, pos, size); vm.haptic.tryEmit(Unit) } else { vm.homeItemMenu = item } },
                     onDrag = { change, amount -> change.consume(); if (drag.item != null) drag.delta += amount },
                     onDragEnd = { onEnd() },
                     onDragCancel = { drag.clear() }
                 )
             },
         contentAlignment = Alignment.Center
-    ) { ItemVisual(vm, item, s, items, appMap, !forceNoLabel && s.showLabels) }
+    ) { ItemVisual(vm, item, s, items, appMap, !forceNoLabel && s.showLabels, iconDp) }
 }
 
 @Composable
-fun ItemVisual(vm: MainViewModel, item: HomeItemEntity, s: LauncherSettings, items: List<HomeItemEntity>, appMap: Map<String, AppInfo>, showLabel: Boolean) {
-    val iconSize = s.iconSizeDp.dp
+fun ItemVisual(vm: MainViewModel, item: HomeItemEntity, s: LauncherSettings, items: List<HomeItemEntity>, appMap: Map<String, AppInfo>, showLabel: Boolean, iconDp: Dp? = null) {
+    val iconSize = iconDp ?: s.iconSizeDp.dp
+    val ic by vm.iconCfg.collectAsStateWithLifecycle()
     when (item.type) {
         ItemType.APP -> {
             val app = item.component?.let { appMap[it] }
             if (app != null) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
                 AppIcon(vm, app, iconSize)
-                if (showLabel) LabelText(app.label, s.labelSizeSp)
+                if (showLabel) LabelText(app.label, s.labelSizeSp, ic.labelBold, ic.labelCaps)
             } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(iconSize).clip(RoundedCornerShape(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) { Text("?", color = Color.White) }
-                if (showLabel) LabelText("Unavailable", s.labelSizeSp)
+                Box(Modifier.size(iconSize).clip(RoundedCornerShape(16.dp)).background(Color(0x66000000)), contentAlignment = Alignment.Center) { Text("?", color = LocalTokens.current.homeText) }
+                if (showLabel) LabelText("Unavailable", s.labelSizeSp, ic.labelBold, ic.labelCaps)
             }
         }
         ItemType.FOLDER -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
             val kids = Workspace.folderChildren(items, item.id).mapNotNull { c -> c.component?.let { appMap[it] } }
             FolderPreview(vm, kids, iconSize)
-            if (showLabel) LabelText(item.title ?: "Folder", s.labelSizeSp)
+            if (showLabel) LabelText(item.title ?: "Folder", s.labelSizeSp, ic.labelBold, ic.labelCaps)
         }
         else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(s.cellPaddingDp.dp)) {
             Box(Modifier.size(iconSize).clip(RoundedCornerShape(16.dp)).background(Color(0xFF5B46C9)), contentAlignment = Alignment.Center) {
-                Text((item.title ?: "?").take(1).uppercase(), color = Color.White, fontSize = 22.sp)
+                Text((item.title ?: "?").take(1).uppercase(), color = LocalTokens.current.homeText, fontSize = 22.sp)
             }
-            if (showLabel) LabelText(item.title ?: "", s.labelSizeSp)
+            if (showLabel) LabelText(item.title ?: "", s.labelSizeSp, ic.labelBold, ic.labelCaps)
         }
     }
 }
 
 @Composable
-private fun LabelText(text: String, sp: Int) {
-    Text(text, color = Color.White, fontSize = sp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+private fun LabelText(text: String, sp: Int, bold: Boolean, caps: Boolean) {
+    Text(if (caps) text.uppercase() else text, color = LocalTokens.current.homeText, fontSize = (sp * LocalTokens.current.labelScale).sp,
+        fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
 }

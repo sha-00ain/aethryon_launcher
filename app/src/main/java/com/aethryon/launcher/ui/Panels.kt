@@ -39,12 +39,13 @@ fun QuickPanel(vm: MainViewModel, s: LauncherSettings) {
     val recent by vm.recentApps.collectAsStateWithLifecycle()
     val notifs by vm.notifications.collectAsStateWithLifecycle()
     val apps by vm.apps.collectAsStateWithLifecycle()
+    val suggested by vm.suggestions.collectAsStateWithLifecycle()
     val color = MaterialTheme.colorScheme.onSurface
 
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { vm.overlay = Overlay.NONE }) {
         Surface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.8f).clickable(enabled = false) {},
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = LocalTokens.current.panelAlpha)
         ) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -58,11 +59,13 @@ fun QuickPanel(vm: MainViewModel, s: LauncherSettings) {
                         val actions = listOf(
                             "All apps" to { vm.overlay = Overlay.DRAWER }, "Layouts" to { vm.overlay = Overlay.LAYOUTS },
                             "Settings" to { vm.overlay = Overlay.SETTINGS }, "Gestures" to { vm.overlay = Overlay.GESTURES },
-                            "Shortcuts" to { vm.overlay = Overlay.SHORTCUTS }
+                            "Shortcuts" to { vm.overlay = Overlay.SHORTCUTS }, "Dashboard" to { vm.overlay = Overlay.DASHBOARD },
+                            "Notes" to { vm.openNotesApp() }, "Themes" to { vm.overlay = Overlay.THEMES }
                         )
                         items(actions) { (n, a) -> AssistChip(onClick = a, label = { Text(n) }) }
                     }
                 }
+                if (s.smartInQuick && suggested.isNotEmpty()) { Section("Suggested"); AppStrip(vm, suggested, color) }
                 if (s.quickFavorites && favs.isNotEmpty()) { Section("Favorites"); AppStrip(vm, favs.take(12), color) }
                 if (s.quickFrequent && freq.isNotEmpty()) { Section("Frequently used"); AppStrip(vm, freq.take(12), color) }
                 if (s.quickRecent && recent.isNotEmpty()) { Section("Recent"); AppStrip(vm, recent.take(12), color) }
@@ -126,7 +129,7 @@ fun WidgetPanel(vm: MainViewModel, s: LauncherSettings) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { vm.overlay = Overlay.NONE }) {
         Surface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.8f).clickable(enabled = false) {},
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = LocalTokens.current.panelAlpha)
         ) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

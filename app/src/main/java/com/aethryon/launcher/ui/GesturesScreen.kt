@@ -61,32 +61,33 @@ fun GesturesScreen(vm: MainViewModel, s: LauncherSettings) {
         OutlinedButton(onClick = { vm.restoreGestureDefaults() }, modifier = Modifier.padding(top = 8.dp)) { Text("Restore default assignments") }
     }
 
-    editing?.let { t -> ActionPicker(vm, t) { editing = null } }
+    editing?.let { t ->
+        ActionChooser(vm, t.name.endsWith("SWIPE_UP") && (t == GestureType.ITEM_SWIPE_UP || t == GestureType.FOLDER_SWIPE_UP), vm.actionFor(t), t.title, { vm.setGesture(t, it) }) { editing = null }
+    }
 }
 
+/** Generic action chooser used by gestures and custom action cards. */
 @Composable
-private fun ActionPicker(vm: MainViewModel, t: GestureType, onClose: () -> Unit) {
+fun ActionChooser(vm: MainViewModel, itemActions: Boolean, current: String, title: String, onPick: (String) -> Unit, onClose: () -> Unit) {
     val apps by vm.allApps.collectAsStateWithLifecycle()
     val items by vm.homeItems.collectAsStateWithLifecycle()
     var step by remember { mutableStateOf("main") }
     var url by remember { mutableStateOf("") }
     var shortcutApp by remember { mutableStateOf<com.aethryon.launcher.data.apps.AppInfo?>(null) }
-    val current = vm.actionFor(t)
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(t.title) },
+        title = { Text(title) },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                fun pick(a: String) { vm.setGesture(t, a); onClose() }
+                fun pick(a: String) { onPick(a); onClose() }
                 when (step) {
                     "main" -> {
-                        val item = t == GestureType.ITEM_SWIPE_UP || t == GestureType.FOLDER_SWIPE_UP
-                        GestureEngine.simpleActions.filter { item || (it.first != "ITEM_MENU" && it.first != "OPEN_ITEM") }.forEach { (a, l) ->
+                        GestureEngine.simpleActions.filter { itemActions || (it.first != "ITEM_MENU" && it.first != "OPEN_ITEM") }.forEach { (a, l) ->
                             Text((if (a == current) "✓ " else "") + l, modifier = Modifier.fillMaxWidth().clickable { pick(a) }.padding(vertical = 10.dp))
                         }
-                        if (!item) {
+                        if (!itemActions) {
                             Text("Open an app…", Modifier.fillMaxWidth().clickable { step = "app" }.padding(vertical = 10.dp))
                             Text("Open an app shortcut…", Modifier.fillMaxWidth().clickable { step = "shortcutApp" }.padding(vertical = 10.dp))
                             Text("Open a website…", Modifier.fillMaxWidth().clickable { step = "url" }.padding(vertical = 10.dp))

@@ -1,1 +1,3 @@
 -keep class com.aethryon.launcher.data.db.** { *; }
+-keep class com.aethryon.launcher.data.notif.AethryonNotificationService { *; }
+-dontwarn org.xmlpull.**

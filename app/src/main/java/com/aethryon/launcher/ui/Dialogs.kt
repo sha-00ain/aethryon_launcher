@@ -62,6 +62,7 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                     MenuItem("Add to home screen") { vm.addAppToHome(app); vm.sheetApp = null }
                     MenuItem("Add to dock") { vm.addAppToDock(app); vm.sheetApp = null }
                     MenuItem(if (vm.isFavorite(app)) "Remove from favorites" else "Add to favorites") { vm.toggleFavorite(app); vm.sheetApp = null }
+                    MenuItem("Customize icon and label…") { vm.customizeApp = app; vm.sheetApp = null }
                     MenuItem("Rename") { vm.renameApp = app; vm.sheetApp = null }
                     MenuItem("Categories…") { vm.categoryApp = listOf(app); vm.sheetApp = null }
                     MenuItem("Search alias…") { vm.aliasApp = app; vm.sheetApp = null }
@@ -77,6 +78,8 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
             }
         )
     }
+
+    vm.customizeApp?.let { app -> AppCustomizeDialog(vm, app) { vm.customizeApp = null } }
 
     // ----- search alias -----
     vm.aliasApp?.let { app ->
@@ -141,6 +144,8 @@ fun Dialogs(vm: MainViewModel, s: LauncherSettings) {
                     MenuItem("Add widget") { vm.openWidgetPicker("HOME"); vm.homeMenu = false }
                     MenuItem("Widget panel") { vm.overlay = Overlay.WIDGET_PANEL; vm.homeMenu = false }
                     MenuItem("Quick panel") { vm.overlay = Overlay.QUICK_PANEL; vm.homeMenu = false }
+                    MenuItem("Dashboard") { vm.overlay = Overlay.DASHBOARD; vm.homeMenu = false }
+                    MenuItem("Themes") { vm.overlay = Overlay.THEMES; vm.homeMenu = false }
                     MenuItem("Add website shortcut") { vm.shortcutDialog = true; vm.homeMenu = false }
                     MenuItem("Shortcuts and gestures") { vm.overlay = Overlay.SHORTCUTS; vm.homeMenu = false }
                     MenuItem(if (s.locked) "Unlock home screen" else "Lock home screen") { vm.set(Keys.locked, !s.locked); vm.homeMenu = false }

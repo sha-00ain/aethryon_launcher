@@ -1,23 +1,21 @@
 # Status
 
-Written without a compiler/SDK in the authoring environment. The first CI runs will surface compile errors; paste the log and they get fixed.
+Written without a compiler, emulator or device. The CI build is the first real compile; paste any log back and it gets fixed.
 
-## Milestone 1 (all five phases written)
-Project/CI/DI/Room/DataStore, real HOME activity + default-launcher flow, app discovery/launch/icons/package callbacks,
-classic home (pages, grid, dock, folders, drag/drop, undo/redo, lock), Minimal/Smart/Hybrid layouts, layout switching/migration/restore/reset, onboarding, basic settings.
+## Milestones 1-2 (complete in code)
+Foundation, HOME integration, app discovery, classic home (pages, grid, dock, folders, drag/drop, undo/redo, lock), Minimal/Smart/Hybrid layouts with migration, drawer, universal search (apps, contacts, shortcuts, settings, calculator, files, web, history; aliases, exclusions, priorities, custom providers), gesture engine, shortcuts, widget hosting (picker, bind/configure, resize/move, stacks, panel, styling, recovery), notifications, quick panel.
 
-## Milestone 2 (all five phases written)
-- Phase 06 Drawer: grid, list, A-Z + fast scroller, categories, recent, frequent, favorites; sort (A-Z, Z-A, newest, custom order); hidden apps; rename; bulk actions; custom categories (create/rename/delete/order/multi-assign); local auto-categorizer with manual overrides and an off switch; icon-override hook for the icon milestone.
-- Phase 07 Search: apps, contacts (phone/SMS/email), app shortcuts, settings, calculator, local files (MediaStore only), web, history, custom providers with keywords; fuzzy/typo matching; aliases; exclusions; provider priority; grouping/filters/appearance settings; suggestions on empty query; debounced async search.
-- Phase 08 Gestures: tap, double tap, long press, 4 swipes, two-finger swipes, pinch in/out, item and folder swipe-up; actions include open app/folder/website/system setting/app shortcut, drawer, search, settings, quick panel, widget panel, notification panel (reflection, may fail on some devices), layout switch, page change; conflict detection, sensitivity, animation toggle, test button, restore defaults. Shortcuts: website, system, app shortcut, app action, and pinned shortcuts from other apps.
-- Phase 09 Widgets: real AppWidgetHost; picker with real previews; system bind flow; configure activity; resize/move (step buttons, not drag); remove; panel sections (popup); stacks; per-widget spacing/background/corner/visibility; unavailable-provider placeholder with Rebind; host lifecycle tied to Activity start/stop.
-- Phase 10 Notifications: NotificationListenerService (never auto-enabled), dots/counts, previews, dismissal, per-app switches, grouping by app, access status; quick panel with favorites/frequent/recent/shortcuts/launcher actions/device-settings shortcuts/notifications.
+## Milestone 3 (complete in code)
+Theme engine (modes, colors, gradient, transparency, fonts incl. import, scales, saved/imported/exported themes), icon engine (shape/scale/padding/background, ADW/Nova packs, per-app icons/labels), folder and dock styling, animation engine (speed/style/easing/reduced motion/haptics), local recommendation engine with Usage Access import, productivity (weather, calendar, clock/date, battery, alarms/timers, notes, contacts, action cards, dashboard), profiles (Default, Work, Study, Personal, Minimal, custom).
 
-## Known limits (honest)
-- Not compiled, not run on a device or emulator. Instrumentation tests: HOME registration only.
-- Single `:app` Gradle module (layered packages) instead of many modules; to split after the build is green.
-- No Navigation Compose; overlays are ViewModel state.
-- Widgets: no drag-to-move for widgets; stacks cycle with buttons.
-- Local-file search only sees MediaStore media on Android 10+.
-- App shortcuts and pinned shortcuts only work while Aethryon is the default launcher.
-- Notification panel gesture uses a non-SDK call and may not work on every device/OEM.
+## Milestone 4 (complete in code)
+Privacy dashboard, permission audit, data deletion, biometric/device-credential gate, encrypted backup/restore with validation, summary, rollback and undo, profile import/export, 23-category settings with search, per-section reset, configuration validation, diagnostics, performance page, onboarding (6 steps), splash, monochrome icon, release signing from env/keystore.properties, release workflow, documentation set.
+
+## Not done / not verified (honest list)
+- **Nothing has been compiled or run.** No unit test has been executed. No device/emulator testing on any Android version or OEM; `docs/COMPATIBILITY.md` lists expectations only.
+- Gradle modules: six `core:*` modules exist; feature areas (home, drawer, settings, ...) are packages inside `:app`, not separate modules. No Navigation Compose (overlay state instead).
+- Widgets move with step buttons, not drag. Icon-pack masks (`iconmask`) are not applied.
+- Accessibility: content descriptions on icons and 48dp-ish targets were applied but no TalkBack audit was run. Security review was by reading only; no dependency vulnerability scan was run.
+- Instrumentation tests: only HOME-registration. No UI/flow tests.
+- No signed release exists: signing keys are not available to the author. See `docs/SIGNING.md`.
+- Database v2 uses destructive migration from v1 (the earlier test build): launcher data resets once on upgrade.

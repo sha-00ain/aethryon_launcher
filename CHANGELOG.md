@@ -1,0 +1,9 @@
+# Changelog
+
+## 1.0.0 (release candidate)
+- Milestone 1: foundation, real HOME integration, home engine, Minimal layout, four layouts with migration.
+- Milestone 2: drawer, universal search, gestures and shortcuts, widget hosting, notifications, quick panel.
+- Milestone 3: theme engine, icon customization and packs, animation engine, local intelligence, productivity tools and profiles.
+- Milestone 4: privacy dashboard and authentication, backup/restore, 23-category settings with search, performance page, onboarding, splash, release build and CI.
+
+Database schema v2: upgrading from the pre-release test build (v1) resets launcher data once.

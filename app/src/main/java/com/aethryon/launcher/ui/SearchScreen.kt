@@ -24,7 +24,8 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val history by vm.historyList.collectAsStateWithLifecycle()
-    val frequent by vm.frequentApps.collectAsStateWithLifecycle()
+    val suggested by vm.suggestions.collectAsStateWithLifecycle()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var hidden by remember { mutableStateOf(setOf<ResultKind>()) }
     val focus = remember { FocusRequester() }
 
@@ -40,6 +41,7 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
             shape = if (s.searchSquare) RoundedCornerShape(6.dp) else RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus)
         )
+        TextButton(onClick = { clipboard.getText()?.text?.let { vm.query.value = it } }) { Text("Paste from clipboard") }
         if (s.searchFilters) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(listOf(ResultKind.APP, ResultKind.CONTACT, ResultKind.SHORTCUT, ResultKind.SETTING, ResultKind.FILE, ResultKind.WEB)) { k ->
                 FilterChip(selected = k !in hidden, onClick = { hidden = if (k in hidden) hidden - k else hidden + k }, label = { Text(k.title) })
@@ -47,11 +49,11 @@ fun SearchScreen(vm: MainViewModel, s: LauncherSettings) {
         }
         LazyColumn(Modifier.weight(1f)) {
             if (query.isBlank()) {
-                if (frequent.isNotEmpty()) {
+                if (s.smartInSearch && suggested.isNotEmpty()) {
                     item { Text("Suggested", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(frequent.take(8), key = { it.key }) { a ->
+                            items(suggested, key = { it.key }) { a ->
                                 AppCell(vm, a, 44.dp, true, 11, MaterialTheme.colorScheme.onBackground, Modifier.width(70.dp),
                                     onClick = { vm.launchApp(a); vm.overlay = Overlay.NONE }, onLongClick = { vm.sheetApp = a })
                             }
@@ -88,7 +90,7 @@ private fun ResultRow(vm: MainViewModel, s: LauncherSettings, r: SearchResult) {
     ) {
         r.app?.let { AppIcon(vm, it, s.searchIconDp.dp); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(r.title, fontSize = if (r.kind == ResultKind.CALC) 28.sp else 18.sp, maxLines = 2)
+            Text(r.title, fontSize = if (r.kind == ResultKind.CALC) 28.sp else (18 * LocalTokens.current.searchScale).sp, maxLines = 2)
             r.subtitle?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)) }
         }
         if (r.kind == ResultKind.CONTACT) {

@@ -1,6 +1,14 @@
 package com.aethryon.launcher.ui
 
 import android.app.Activity
+import android.content.ContentUris
+import android.os.SystemClock
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import androidx.compose.runtime.mutableFloatStateOf
+import com.aethryon.launcher.feature.*
+import com.aethryon.launcher.perf.PerfMonitor
+import com.aethryon.launcher.data.system.EventInfo
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.provider.Settings
@@ -41,8 +49,11 @@ import javax.inject.Inject
 
 enum class Overlay {
     NONE, DRAWER, SEARCH, SETTINGS, LAYOUTS, HIDDEN_APPS, CATEGORIES, QUICK_PANEL, WIDGET_PANEL,
-    WIDGET_PICKER, WIDGETS_SETTINGS, GESTURES, SHORTCUTS, NOTIFICATIONS, SEARCH_SETTINGS
+    WIDGET_PICKER, WIDGETS_SETTINGS, GESTURES, SHORTCUTS, NOTIFICATIONS, SEARCH_SETTINGS,
+    THEMES, ICONS, ANIMATIONS, SMART, PRODUCTIVITY, DASHBOARD, PROFILES, PRIVACY, BACKUP, PERFORMANCE, ADVANCED, ABOUT
 }
+
+interface AuthUi { fun authenticate(title: String, onResult: (Boolean) -> Unit) }
 
 interface WidgetUi {
     fun requestBind(id: Int, provider: ComponentName)
@@ -65,6 +76,14 @@ class MainViewModel @Inject constructor(
     private val searchEngine: SearchEngine,
     val widgets: WidgetManager,
     private val notifStore: NotificationStore,
+    val themes: ThemeManager,
+    val icons: IconController,
+    val smart: SmartManager,
+    val productivity: ProductivityManager,
+    val profiles: ProfileManager,
+    val backup: BackupManager,
+    val perf: PerfMonitor,
+    private val messenger: Messenger,
     @ApplicationContext private val ctx: Context
 ) : ViewModel() {
 
@@ -79,8 +98,9 @@ class MainViewModel @Inject constructor(
     var homeItemMenu by mutableStateOf<HomeItemEntity?>(null)
     var selectionMode by mutableStateOf(false)
     var aliasApp by mutableStateOf<AppInfo?>(null)
+    var customizeApp by mutableStateOf<AppInfo?>(null)
     var selection by mutableStateOf(setOf<String>())
-    val toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val toasts get() = messenger.toasts
     val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     // ---------- Settings ----------
@@ -101,8 +121,22 @@ class MainViewModel @Inject constructor(
 
     val hiddenKeys: StateFlow<Set<String>> = hiddenKeysFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    val apps: StateFlow<List<AppInfo>> = combine(allApps, hiddenKeys) { a, h -> a.filter { it.key !in h } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val apps: StateFlow<List<AppInfo>> = combine(
+        allApps, hiddenKeys, settings, db.categoryDao().observeAssignments(), db.categoryDao().observeCategories()
+    ) { a, h, s, asg, cats ->
+        var list = a.filter { it.key !in h }
+        val allowed = s?.profileCategories ?: emptySet()
+        if (allowed.isNotEmpty()) {
+            val names = cats.associate { it.id to it.name }
+            val byApp = asg.groupBy { it.key }
+            list = list.filter { app ->
+                val mine = byApp[app.key].orEmpty().mapNotNull { names[it.categoryId] }
+                val cat = if (mine.isNotEmpty()) mine else listOf(if (s?.autoCategorize == false) "Uncategorized" else CategoryEngine.auto(app))
+                cat.any { it in allowed }
+            }
+        }
+        list
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val appByKey: StateFlow<Map<String, AppInfo>> = allApps.map { l -> l.associateBy { it.key } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -131,8 +165,8 @@ class MainViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val categorized: StateFlow<List<CategorySection>> = combine(
-        apps, db.categoryDao().observeCategories(), db.categoryDao().observeAssignments(), settings
-    ) { a, cats, assigns, s ->
+        apps, db.categoryDao().observeCategories(), db.categoryDao().observeAssignments(), settings, stats
+    ) { a, cats, assigns, s, st ->
         val byApp = assigns.groupBy { it.key }
         val custom = cats.associate { it.id to ArrayList<AppInfo>() }
         val auto = sortedMapOf<String, ArrayList<AppInfo>>()
@@ -144,8 +178,12 @@ class MainViewModel @Inject constructor(
                 auto.getOrPut(name) { ArrayList() }.add(app)
             }
         }
-        cats.map { CategorySection(it.id, it.name, custom[it.id].orEmpty()) } +
-            auto.map { (n, l) -> CategorySection(null, n, l) }
+        val customSections = cats.map { CategorySection(it.id, it.name, custom[it.id].orEmpty()) }
+        val autoSections = auto.map { (n, l) -> CategorySection(null, n, l) }
+        if (s?.smartCategorySort == true) {
+            val cnt = st.associate { it.key to it.count }
+            customSections + autoSections.sortedByDescending { sec -> sec.apps.sumOf { cnt[it.key] ?: 0 } }
+        } else customSections + autoSections
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun cachedIcon(app: AppInfo): ImageBitmap? = repo.cachedIcon(app)
@@ -162,10 +200,7 @@ class MainViewModel @Inject constructor(
     fun openAppInfo(app: AppInfo) { if (!repo.openAppInfo(app)) toast("App info unavailable") }
     fun uninstall(app: AppInfo) { if (!repo.uninstall(app.packageName)) toast("Can't uninstall ${app.label}") }
 
-    private fun record(app: AppInfo) = viewModelScope.launch {
-        val o = db.statsDao().get(app.key)
-        db.statsDao().upsert(LaunchStatEntity(app.key, (o?.count ?: 0) + 1, System.currentTimeMillis()))
-    }
+    private fun record(app: AppInfo) = viewModelScope.launch { smart.record(app.key, cur) }
 
     fun onHomePressed() {
         overlay = Overlay.NONE; sheetApp = null; openFolderId = null; homeMenu = false
@@ -207,7 +242,14 @@ class MainViewModel @Inject constructor(
     fun hasContactsPermission() = searchEngine.hasContactsPermission()
 
     val results: StateFlow<List<SearchResult>> = combine(query.debounce(80), apps, settings, contactsTick) { q, a, s, _ -> Triple(q, a, s) }
-        .mapLatest { (q, a, s) -> if (s == null) emptyList() else searchEngine.search(q, a, s) }
+        .mapLatest { (q, a, s) ->
+            if (s == null) emptyList() else {
+                val t0 = SystemClock.elapsedRealtime()
+                val r = searchEngine.search(q, a, s)
+                perf.lastSearchMs = SystemClock.elapsedRealtime() - t0
+                r
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun onResult(r: SearchResult) {
@@ -520,6 +562,7 @@ class MainViewModel @Inject constructor(
         seedDefaults()
         migrateFor(layout)
         store.set(Keys.onboardingDone, true)
+        profiles.seedPresets()
     }
 
     private suspend fun seedDefaults() {
@@ -570,6 +613,7 @@ class MainViewModel @Inject constructor(
         val a = actionFor(t)
         if (a == GestureEngine.NONE) return false
         runAction(a, item)
+        haptic.tryEmit(Unit)
         return true
     }
 
@@ -581,6 +625,7 @@ class MainViewModel @Inject constructor(
             "OPEN_SETTINGS" -> overlay = Overlay.SETTINGS
             "OPEN_QUICK_PANEL" -> overlay = Overlay.QUICK_PANEL
             "OPEN_WIDGET_PANEL" -> overlay = Overlay.WIDGET_PANEL
+            "OPEN_DASHBOARD" -> overlay = Overlay.DASHBOARD
             "OPEN_LAYOUTS" -> overlay = Overlay.LAYOUTS
             "HOME_MENU" -> homeMenu = true
             "OPEN_NOTIFICATIONS" -> expandNotifications()
@@ -812,7 +857,13 @@ class MainViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, NotifMode.DOT)
     val notifConnected: StateFlow<Boolean> = notifStore.connected
     var notifAccess by mutableStateOf(false)
-    fun refreshPermissions() { notifAccess = notifStore.accessGranted(); permissionTick.value++ }
+    var systemAnimScale by mutableFloatStateOf(1f)
+    fun refreshPermissions() {
+        notifAccess = notifStore.accessGranted(); permissionTick.value++; smartTick.value++
+        systemAnimScale = try { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) } catch (e: Exception) { 1f }
+        val s = settings.value
+        if (s != null && s.onboardingDone) { productivity.refresh(s); smart.importUsage(allApps.value, s) }
+    }
     private val permissionTick = MutableStateFlow(0)
     val permissionVersion: StateFlow<Int> = permissionTick
     fun dismissNotification(key: String) = notifStore.dismiss(key)
@@ -876,4 +927,190 @@ class MainViewModel @Inject constructor(
         const val REQ_BIND = 101
         const val REQ_CONFIG = 102
     }
+
+    // ======================= M3/M4 additions =======================
+    val haptic = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val iconCfg: StateFlow<IconConfig> = settings.map { it?.icons ?: IconConfig() }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, IconConfig())
+    val appContext: Context get() = ctx
+    val iconVersion get() = repo.iconVersion
+    var settingsPage by mutableStateOf<String?>(null)
+    val smartTick = MutableStateFlow(0)
+
+    val suggestions: StateFlow<List<AppInfo>> =
+        smart.suggestions(apps, settings.filterNotNull(), smartTick).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val adaptiveFavorites: StateFlow<List<AppInfo>> = combine(suggestions, favorites, settings) { sug, fav, s ->
+        if (s?.smartAdaptiveFavorites == true) sug.filter { x -> fav.none { it.key == x.key } }.take(3) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Writes a string-encoded config key (themes, icons, animation). */
+    fun update(key: Preferences.Key<String>, value: String) { viewModelScope.launch { store.set(key, value) } }
+
+    val launchStats: StateFlow<List<LaunchStatEntity>> = stats.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun openUsageAccessSettings() = startSafe(smart.usage.settingsIntent())
+    fun setDashboard(ids: List<String>) { set(Keys.dashboardCards, ids.joinToString(",")) }
+
+    // ---- authentication gate ----
+    var authUi: AuthUi? = null
+    var authed by mutableStateOf(false)
+
+    fun isProtected(o: Overlay, s: LauncherSettings): Boolean = when (o) {
+        Overlay.HIDDEN_APPS -> s.protectHidden
+        Overlay.BACKUP -> s.protectBackup
+        Overlay.SETTINGS, Overlay.GESTURES, Overlay.SHORTCUTS, Overlay.WIDGETS_SETTINGS, Overlay.NOTIFICATIONS,
+        Overlay.SEARCH_SETTINGS, Overlay.THEMES, Overlay.ICONS, Overlay.ANIMATIONS, Overlay.SMART, Overlay.PRODUCTIVITY,
+        Overlay.PROFILES, Overlay.PRIVACY, Overlay.PERFORMANCE, Overlay.ADVANCED, Overlay.CATEGORIES, Overlay.LAYOUTS -> s.protectSettings
+        else -> false
+    }
+
+    fun requestAuth(title: String = "Unlock Aethryon") {
+        val ui = authUi
+        if (ui == null) { toast("Authentication is not available right now"); return }
+        ui.authenticate(title) { ok -> if (ok) authed = true else toast("Not unlocked") }
+    }
+
+    // ---- profiles ----
+    fun activateProfile(p: ProfileEntity) {
+        viewModelScope.launch {
+            val layout = profiles.activate(p)
+            if (layout != null) migrateFor(layout)
+            toast("Profile: " + p.name)
+        }
+    }
+
+    // ---- productivity actions ----
+    fun openCalendarApp() {
+        val pkg = cur.calendarApp
+        if (pkg.isNotEmpty()) launchPackage(pkg) else startSafe(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
+    }
+    fun openEvent(e: EventInfo) = startSafe(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)))
+    fun addEvent() = startSafe(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+    fun openAlarms() = startSafe(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+    fun openTimers() = startSafe(Intent(AlarmClock.ACTION_SHOW_TIMERS))
+    fun openNotesApp() { val pkg = cur.notesApp; if (pkg.isNotEmpty()) launchPackage(pkg) else toast("Choose a notes app in Productivity settings") }
+    fun openCalculatorApp() = startSafe(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR))
+    fun callNumber(n: String) = startSafe(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n")))
+    fun openWallpaperPicker() = startSafe(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))
+    fun openSystemAction(action: String) = startSafe(Intent(action))
+
+    // ---- resets, validation, diagnostics ----
+    private fun sectionKeys(section: String): List<Preferences.Key<*>> = when (section) {
+        "home" -> listOf(Keys.rows, Keys.cols, Keys.pageCount, Keys.iconSizeDp, Keys.showLabels, Keys.labelSizeSp, Keys.cellPaddingDp, Keys.screenPaddingDp, Keys.locked, Keys.showWidgetsOnHome, Keys.panelSections)
+        "layouts" -> listOf(Keys.minimalFontSp, Keys.minimalShowIcons, Keys.minimalIconDp, Keys.minimalSpacingDp, Keys.minimalShowClock, Keys.minimalShowDate, Keys.minimal24h, Keys.smartColumns)
+        "drawer" -> listOf(Keys.drawerMode, Keys.drawerColumns, Keys.drawerSort)
+        "categories" -> listOf(Keys.autoCategorize, Keys.profileCategories)
+        "search" -> listOf(Keys.searchApps, Keys.searchContacts, Keys.searchSettings, Keys.searchCalculator, Keys.searchWeb, Keys.searchHistory, Keys.searchShortcuts, Keys.searchFiles, Keys.providerOrder, Keys.searchGroup, Keys.searchMaxPerGroup, Keys.searchIconDp, Keys.searchSquare, Keys.searchFilters, Keys.keyboardAutoOpen, Keys.webProviderName, Keys.webProviderUrl)
+        "gestures" -> listOf(Keys.gestures, Keys.gestureThresholdDp, Keys.pinchPercent, Keys.gestureAnimations)
+        "notifications" -> listOf(Keys.notifMode, Keys.notifPreviews, Keys.notifDisabledApps)
+        "themes" -> listOf(Keys.appearance, Keys.theme)
+        "icons" -> listOf(Keys.icons)
+        "animations" -> listOf(Keys.anim)
+        "smart" -> listOf(Keys.smartRecommendations, Keys.smartLearning, Keys.smartExcluded, Keys.smartCount, Keys.smartInSearch, Keys.smartOnHome, Keys.smartInQuick, Keys.smartCategorySort, Keys.smartAdaptiveFavorites)
+        "productivity" -> listOf(Keys.weatherEnabled, Keys.weatherCity, Keys.weatherLat, Keys.weatherLon, Keys.weatherFahrenheit, Keys.weatherCache, Keys.weatherTime, Keys.calendarEnabled, Keys.calendarApp, Keys.notesApp, Keys.clockSizeSp, Keys.dateFormat, Keys.infoStrip, Keys.dashboardCards)
+        "privacy" -> listOf(Keys.protectSettings, Keys.protectBackup, Keys.protectHidden)
+        "advanced" -> listOf(Keys.experimentalBlur)
+        else -> emptyList()
+    }
+
+    fun resetSection(section: String) {
+        viewModelScope.launch {
+            when (section) {
+                "folders" -> icons.update { it.copy(folderShape = "ROUNDED", folderBg = 0xFFFFFFFFL, folderAlpha = 27) }
+                "dock" -> icons.update { it.copy(dockBg = 0xFFFFFFFFL, dockAlpha = 20, dockPadding = 12, dockIconDp = 0, dockTop = false) }
+                else -> sectionKeys(section).forEach { store.remove(it) }
+            }
+            if (section == "home") { /* grid sizes may shrink on reset: reflow */ setGrid(5, 4) }
+            toast("Section reset")
+        }
+    }
+
+    suspend fun validateConfig(): List<String> {
+        val out = ArrayList<String>()
+        val installed = allApps.value.map { it.key }.toSet()
+        val s = cur
+        val items = db.homeDao().getAll()
+        val missingHome = items.count { it.type == ItemType.APP && it.component !in installed }
+        if (missingHome > 0) out += "$missingHome home screen app(s) are not installed."
+        val badWidgets = items.count { it.type == ItemType.WIDGET && widgets.info(it.widgetId) == null }
+        if (badWidgets > 0) out += "$badWidgets widget(s) are unavailable (use Rebind or remove them)."
+        val missingFav = db.favoriteDao().getAll().count { it.key !in installed }
+        if (missingFav > 0) out += "$missingFav favorite(s) refer to missing apps."
+        s.gestures.forEach { (g, a) ->
+            val (kind, arg) = GestureEngine.parts(a)
+            if (kind == "APP" && arg !in installed) out += "Gesture $g opens an app that is not installed."
+            if (kind == "FOLDER" && items.none { it.id.toString() == arg }) out += "Gesture $g opens a folder that no longer exists."
+        }
+        if (s.icons.pack.isNotEmpty() && icons.manager.packs.value.none { it.pkg == s.icons.pack }) out += "The selected icon pack is not installed."
+        if (s.appearance.font.startsWith("custom:") && !java.io.File(ctx.filesDir, "fonts/" + s.appearance.font.removePrefix("custom:")).exists()) out += "The custom font file is missing."
+        if (!s.webProviderUrl.contains("%s")) out += "The default web search URL has no %s placeholder."
+        webProviders.value.filter { !it.url.contains("%s") }.forEach { out += "Web provider ${it.name} has no %s placeholder." }
+        if (s.protectSettings || s.protectBackup || s.protectHidden) {
+            val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+            if (km?.isDeviceSecure != true) out += "Protection is enabled but this device has no screen lock, so it cannot authenticate."
+        }
+        return out
+    }
+
+    suspend fun diagnostics(): String {
+        val s = cur
+        val sb = StringBuilder()
+        fun line(k: String, v: Any?) { sb.append(k).append(": ").append(v).append('\n') }
+        line("Aethryon", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "?" })
+        line("Android", android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")")
+        line("Device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+        line("Default launcher", com.aethryon.launcher.data.apps.DefaultLauncher.isDefault(ctx))
+        line("Layout", s.layout.name)
+        line("Installed apps", allApps.value.size)
+        val items = db.homeDao().getAll()
+        line("Home items", items.size); line("Widgets", items.count { it.type == ItemType.WIDGET })
+        line("Notification access", notifStore.accessGranted()); line("Usage access", smart.usage.granted())
+        line("Contacts permission", searchEngine.hasContactsPermission()); line("Calendar permission", productivity.calendar.hasPermission())
+        line("Cold start ms", perf.coldStartMs); line("App scan ms", perf.appScanMs); line("Last search ms", perf.lastSearchMs)
+        line("Icon cache hits/misses", perf.iconHits.toString() + "/" + perf.iconMisses)
+        return sb.toString()
+    }
+
+    // ---- privacy / performance helpers ----
+    suspend fun dataCounts(): List<Pair<String, Int>> = listOf(
+        "Home screen items" to db.homeDao().getAll().size,
+        "Favorites" to db.favoriteDao().getAll().size,
+        "Hidden apps" to hiddenKeys.value.size,
+        "Custom app labels" to db.metaDao().labels().size,
+        "Custom categories" to db.categoryDao().categories().size,
+        "Search aliases" to db.searchDao().aliases().size,
+        "Search history entries" to db.historyDao().recent(10_000).size,
+        "Launch counters" to launchStats.value.size,
+        "Notes" to db.productivityDao().notes().size,
+        "Contact shortcuts" to db.productivityDao().contacts().size,
+        "Saved themes" to db.themeDao().all().size,
+        "Profiles" to db.profileDao().all().size
+    )
+
+    fun permissionAudit(): List<Pair<String, Boolean>> = try {
+        val pi = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+        val names = pi.requestedPermissions ?: emptyArray()
+        val flags = pi.requestedPermissionsFlags ?: IntArray(0)
+        names.mapIndexed { i, n -> n.removePrefix("android.permission.") to ((flags.getOrElse(i) { 0 } and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) }
+    } catch (e: Exception) { emptyList() }
+
+    fun openAppDetails() = startSafe(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+
+    fun setProtection(key: Preferences.Key<Boolean>, on: Boolean) {
+        if (on) {
+            val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+            if (km?.isDeviceSecure != true) { toast("Set a screen lock (PIN, pattern, password or biometric) in Android first"); return }
+        }
+        set(key, on)
+    }
+
+    fun clearIconCache() { repo.invalidateIcons(); toast("Icon cache cleared") }
+    fun rescanApps() { repo.refresh(); toast("Rescanning apps") }
+    suspend fun benchmarkSearch(): Long {
+        val s = cur; val list = apps.value
+        val t0 = SystemClock.elapsedRealtime()
+        repeat(5) { searchEngine.search("a", list, s) }
+        return (SystemClock.elapsedRealtime() - t0) / 5
+    }
+    fun dbSizeBytes(): Long = ctx.getDatabasePath("aethryon.db").let { if (it.exists()) it.length() else 0L }
 }
