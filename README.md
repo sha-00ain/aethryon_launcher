@@ -21,7 +21,7 @@ JDK 17, Android SDK 35. CI: `.github/workflows/build.yml` (every push and PR) an
 ## Documentation
 [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Build](docs/BUILD.md) · [Signing](docs/SIGNING.md) ·
 [Permissions](docs/PERMISSIONS.md) · [Backup and restore](docs/BACKUP.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) ·
-[Compatibility](docs/COMPATIBILITY.md) · [Changelog](CHANGELOG.md) · [Release notes](RELEASE_NOTES.md) ·
+[Compatibility](docs/COMPATIBILITY.md) · [Security](docs/SECURITY.md) · [Accessibility](docs/ACCESSIBILITY.md) · [Changelog](CHANGELOG.md) · [Release notes](RELEASE_NOTES.md) ·
 [Third-party notices](THIRD_PARTY_NOTICES.md) · [Status and known gaps](STATUS.md)
 
 ## License

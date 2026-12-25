@@ -6,4 +6,4 @@
 - Milestone 3: theme engine, icon customization and packs, animation engine, local intelligence, productivity tools and profiles.
 - Milestone 4: privacy dashboard and authentication, backup/restore, 23-category settings with search, performance page, onboarding, splash, release build and CI.
 
-Database schema v2: upgrading from the pre-release test build (v1) resets launcher data once.
+Database schema v2 with a real 1->2 migration (data from the pre-release test build is kept). Settings screens use Navigation Compose; features are Gradle modules; widgets can be moved and resized by dragging; icon pack masks are applied; accessibility pass; security scanning and emulator CI added.

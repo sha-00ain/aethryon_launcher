@@ -1,6 +1,6 @@
 # Compatibility
 
-**Status: expected behavior from the code and public Android documentation. The author's environment had no emulator or device, so none of this has been verified on hardware. Verify before release.**
+**Status: expected behavior from code and public Android documentation. The author had no device. The emulator workflow (`instrumented.yml`, API 26/29/33/34) is set up to give real evidence; until it has run green and you have tried physical devices, treat this as expectation, not verification.**
 
 | Android | Notes |
 |---|---|

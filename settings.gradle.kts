@@ -14,4 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Aethryon"
 include(":app")
+include(":features:shared", ":features:home", ":features:drawer", ":features:settings-ui", ":features:onboarding")
 include(":core:common", ":core:database", ":core:settings", ":core:design", ":core:performance", ":core:platform")

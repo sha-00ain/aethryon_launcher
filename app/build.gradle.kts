@@ -46,7 +46,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfigs.findByName("release")?.let { signingConfig = it }   // unsigned when no key is configured
+            // Signed with the real key when configured. Otherwise unsigned, unless -Paethryon.debugSignedRelease is passed:
+            // that signs with the debug key so the optimized build can be installed for testing (never distribute it).
+            signingConfig = signingConfigs.findByName("release")
+                ?: if (project.hasProperty("aethryon.debugSignedRelease")) signingConfigs.getByName("debug") else null
         }
     }
     compileOptions {
@@ -66,6 +69,11 @@ dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:performance"))
     implementation(project(":core:platform"))
+    implementation(project(":features:shared"))
+    implementation(project(":features:home"))
+    implementation(project(":features:drawer"))
+    implementation(project(":features:settings-ui"))
+    implementation(project(":features:onboarding"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -74,6 +82,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.splashscreen)
+    implementation(libs.androidx.navigation.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
@@ -94,4 +103,5 @@ dependencies {
     testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.coroutines.test)
 }

@@ -11,3 +11,5 @@ gradle bundleRelease          # release AAB
 Instrumentation tests (`app/src/androidTest`) need a device or emulator: `gradle connectedDebugAndroidTest`.
 
 CI: `build.yml` runs unit tests and builds the debug APK on every push and pull request and uploads the APK and test reports. `release.yml` builds the release APK/AAB on `v*` tags. A failing step prints the Gradle stack trace in the log.
+
+Instrumented tests: `gradle connectedDebugAndroidTest` (device/emulator). `.github/workflows/instrumented.yml` runs them on emulators for API 26, 29, 33 and 34 (manual trigger and weekly). Room schemas are exported to `core/database/schemas` on build: commit them so future migrations can be tested.

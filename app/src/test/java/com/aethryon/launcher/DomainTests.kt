@@ -117,3 +117,14 @@ class ConfigTest {
         assertEquals(200, AnimConfig.decode(KV.encode(mapOf("speed" to "5000"))).speedPercent)
     }
 }
+
+class ContrastTest {
+    @Test fun blackOnWhiteIs21() { assertEquals(21.0, Contrast.ratio(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), 0.01) }
+    @Test fun sameColorIs1() { assertEquals(1.0, Contrast.ratio(0xFF336699.toInt(), 0xFF336699.toInt()), 0.001) }
+    @Test fun readableOnPicksOppositeTone() {
+        assertEquals(0xFFFFFFFF.toInt(), Contrast.readableOn(0xFF000000.toInt()))
+        assertEquals(0xFF000000.toInt(), Contrast.readableOn(0xFFFFFFFF.toInt()))
+        assertTrue(Contrast.ratio(Contrast.readableOn(0xFF777777.toInt()), 0xFF777777.toInt()) > 4.0)
+    }
+    @Test fun aaThreshold() { assertTrue(Contrast.ratio(0xFF767676.toInt(), 0xFFFFFFFF.toInt()) >= Contrast.AA_TEXT) }
+}

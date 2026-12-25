@@ -23,12 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aethryon.launcher.data.settings.LauncherSettings
 import com.aethryon.launcher.data.settings.LayoutMode
 
-private val SETTINGS_FAMILY = setOf(
-    Overlay.HIDDEN_APPS, Overlay.CATEGORIES, Overlay.GESTURES, Overlay.SHORTCUTS, Overlay.WIDGETS_SETTINGS, Overlay.NOTIFICATIONS,
-    Overlay.SEARCH_SETTINGS, Overlay.THEMES, Overlay.ICONS, Overlay.ANIMATIONS, Overlay.SMART, Overlay.PRODUCTIVITY,
-    Overlay.PROFILES, Overlay.PRIVACY, Overlay.BACKUP, Overlay.PERFORMANCE, Overlay.ADVANCED, Overlay.ABOUT, Overlay.LAYOUTS
-)
-
 @Composable
 fun LauncherRoot(vm: MainViewModel) {
     val loaded by vm.settings.collectAsStateWithLifecycle()
@@ -64,7 +58,6 @@ private fun MainContent(vm: MainViewModel, s: LauncherSettings) {
         when {
             vm.selection.isNotEmpty() -> vm.selection = emptySet()
             vm.overlay == Overlay.SETTINGS && vm.settingsPage != null -> vm.settingsPage = null
-            vm.overlay in SETTINGS_FAMILY -> vm.overlay = Overlay.SETTINGS
             vm.overlay == Overlay.WIDGET_PICKER -> vm.overlay = if (vm.pickerTarget == "HOME") Overlay.NONE else Overlay.WIDGET_PANEL
             else -> vm.overlay = Overlay.NONE
         }
@@ -83,30 +76,11 @@ private fun MainContent(vm: MainViewModel, s: LauncherSettings) {
                 }
             }
         }
+        SettingsLayer(vm, s)
         OverlayLayer(vm, s, Overlay.DRAWER) { AppDrawer(vm, s) }
         OverlayLayer(vm, s, Overlay.SEARCH) { SearchScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.SETTINGS) { SettingsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.LAYOUTS) { LayoutsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.HIDDEN_APPS) { HiddenAppsScreen(vm) }
-        OverlayLayer(vm, s, Overlay.CATEGORIES) { CategoriesScreen(vm) }
-        OverlayLayer(vm, s, Overlay.GESTURES) { GesturesScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.SHORTCUTS) { ShortcutsScreen(vm) }
         OverlayLayer(vm, s, Overlay.WIDGET_PICKER) { WidgetPickerScreen(vm) }
-        OverlayLayer(vm, s, Overlay.WIDGETS_SETTINGS) { WidgetsSettingsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.NOTIFICATIONS) { NotificationsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.SEARCH_SETTINGS) { SearchSettingsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.THEMES) { ThemesScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.ICONS) { IconsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.ANIMATIONS) { AnimationsScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.SMART) { SmartScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.PRODUCTIVITY) { ProductivityScreen(vm, s) }
         OverlayLayer(vm, s, Overlay.DASHBOARD) { DashboardScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.PROFILES) { ProfilesScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.PRIVACY) { PrivacyScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.BACKUP) { BackupScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.PERFORMANCE) { PerformanceScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.ADVANCED) { AdvancedScreen(vm, s) }
-        OverlayLayer(vm, s, Overlay.ABOUT) { AboutScreen(vm, s) }
         OverlayLayer(vm, s, Overlay.QUICK_PANEL, opaque = false) { QuickPanel(vm, s) }
         OverlayLayer(vm, s, Overlay.WIDGET_PANEL, opaque = false) { WidgetPanel(vm, s) }
         Dialogs(vm, s)
@@ -126,5 +100,18 @@ private fun OverlayLayer(vm: MainViewModel, s: LauncherSettings, which: Overlay,
         val body: @Composable () -> Unit = { if (vm.isProtected(which, s) && !vm.authed) LockedScreen(vm) else content() }
         if (opaque) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = panelAlpha)) { body() }
         else Box(Modifier.fillMaxSize()) { body() }
+    }
+}
+
+@Composable
+private fun SettingsLayer(vm: MainViewModel, s: LauncherSettings) {
+    val anim = LocalAnim.current
+    val panelAlpha = LocalTokens.current.panelAlpha
+    AnimatedVisibility(
+        visible = vm.overlay in SETTINGS_ROUTES,
+        enter = if (s.gestureAnimations) anim.enter() else EnterTransition.None,
+        exit = if (s.gestureAnimations) anim.exit() else ExitTransition.None
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = panelAlpha)) { SettingsNavHost(vm, s) }
     }
 }

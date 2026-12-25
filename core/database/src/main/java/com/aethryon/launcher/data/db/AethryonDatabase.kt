@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         NoteEntity::class, ContactShortcutEntity::class, ActionCardEntity::class
     ],
     version = 2,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AethryonDatabase : RoomDatabase() {
     abstract fun homeDao(): HomeItemDao

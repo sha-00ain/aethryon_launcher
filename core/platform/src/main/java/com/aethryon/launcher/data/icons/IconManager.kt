@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.graphics.*
+import androidx.core.graphics.drawable.toBitmap
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -36,7 +37,7 @@ data class PackInfo(val pkg: String, val label: String)
 /** Parsed ADW/Nova-style icon pack (appfilter.xml). Unknown or broken packs simply yield no mappings. */
 class IconPack(
     val pkg: String, private val res: Resources, val mapping: Map<String, String>,
-    val backs: List<String>, val upon: String?, val scale: Float
+    val backs: List<String>, val upon: String?, val mask: String?, val scale: Float
 ) {
     val names: List<String> = mapping.values.distinct().sorted()
 
@@ -61,6 +62,7 @@ class IconPack(
             val map = HashMap<String, String>()
             val backs = ArrayList<String>()
             var upon: String? = null
+            var mask: String? = null
             var scale = 0.8f
             var ev = parser.eventType
             while (ev != XmlPullParser.END_DOCUMENT) {
@@ -77,12 +79,13 @@ class IconPack(
                         }
                         "iconback" -> for (i in 0 until parser.attributeCount) if (parser.getAttributeName(i).startsWith("img")) backs += parser.getAttributeValue(i)
                         "iconupon" -> upon = parser.getAttributeValue(null, "img1")
+                        "iconmask" -> mask = parser.getAttributeValue(null, "img1")
                         "scale" -> parser.getAttributeValue(null, "factor")?.toFloatOrNull()?.let { scale = it }
                     }
                 }
                 ev = parser.next()
             }
-            IconPack(pkg, res, map, backs, upon, scale)
+            IconPack(pkg, res, map, backs, upon, mask, scale)
           } catch (e: Exception) { null }
         }
     }
@@ -164,8 +167,16 @@ class IconManager @Inject constructor(
         if (p != null && c.packFallbackBack && p.backs.isNotEmpty()) {
             val back = p.drawable(p.backs[abs(app.key.hashCode()) % p.backs.size])
             if (back != null) {
+                val maskBmp = p.mask?.let { p.drawable(it) }?.let { m -> try { m.toBitmap(size, size, Bitmap.Config.ARGB_8888) } catch (e: Exception) { null } }
+                if (maskBmp != null) canvas.saveLayer(0f, 0f, size.toFloat(), size.toFloat(), null)
                 drawFitted(canvas, back, box, 1f)
                 drawFitted(canvas, src, box, p.scale * scale)
+                if (maskBmp != null) {
+                    // iconmask: keep only the pixels the mask covers (Nova/ADW semantics)
+                    val maskPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+                    canvas.drawBitmap(maskBmp, 0f, 0f, maskPaint)
+                    canvas.restore()
+                }
                 p.upon?.let { p.drawable(it) }?.let { drawFitted(canvas, it, box, 1f) }
                 return BitmapDrawable(context.resources, bmp)
             }

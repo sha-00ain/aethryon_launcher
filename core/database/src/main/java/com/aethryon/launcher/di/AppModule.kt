@@ -3,6 +3,7 @@ package com.aethryon.launcher.di
 import android.content.Context
 import androidx.room.Room
 import com.aethryon.launcher.data.db.AethryonDatabase
+import com.aethryon.launcher.data.db.Migrations
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +18,6 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AethryonDatabase =
         Room.databaseBuilder(context, AethryonDatabase::class.java, "aethryon.db")
-            .fallbackToDestructiveMigrationFrom(1)   // v1 was the pre-release M2 test build
+            .addMigrations(Migrations.MIGRATION_1_2)
             .build()
 }

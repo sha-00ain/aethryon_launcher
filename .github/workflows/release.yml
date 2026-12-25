@@ -28,7 +28,8 @@ jobs:
             echo "AETHRYON_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
-            echo "No signing key configured: release artifacts will be UNSIGNED." >> "$GITHUB_STEP_SUMMARY"
+            echo "EXTRA_ARGS=-Paethryon.debugSignedRelease=true" >> "$GITHUB_ENV"
+            echo "No release key configured: artifacts are signed with the DEBUG key for testing only. Do not distribute them. See docs/SIGNING.md." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Unit tests
         run: gradle testDebugUnitTest --stacktrace
@@ -37,7 +38,7 @@ jobs:
           AETHRYON_KEYSTORE_PASSWORD: ${{ secrets.AETHRYON_KEYSTORE_PASSWORD }}
           AETHRYON_KEY_ALIAS: ${{ secrets.AETHRYON_KEY_ALIAS }}
           AETHRYON_KEY_PASSWORD: ${{ secrets.AETHRYON_KEY_PASSWORD }}
-        run: gradle assembleRelease bundleRelease --stacktrace
+        run: gradle assembleRelease bundleRelease $EXTRA_ARGS --stacktrace
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
