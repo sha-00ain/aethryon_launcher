@@ -38,21 +38,21 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload full log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: build.log
           if-no-files-found: ignore
       - name: Upload APK
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aethryon-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: ignore
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reports
           path: |
