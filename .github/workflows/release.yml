@@ -40,7 +40,7 @@ jobs:
           AETHRYON_KEY_PASSWORD: ${{ secrets.AETHRYON_KEY_PASSWORD }}
         run: gradle assembleRelease bundleRelease $EXTRA_ARGS --stacktrace
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aethryon-release
           path: |
