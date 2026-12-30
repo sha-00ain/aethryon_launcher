@@ -10,7 +10,7 @@ enum class LayoutMode(val title: String, val description: String) {
 enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED, CUSTOM }
 
 enum class DrawerMode(val title: String) {
-    GRID("Grid"), LIST("List"), ALPHABETICAL("A–Z"), CATEGORY("Categories"),
+    GRID("Grid"), LIST("List"), ALPHABETICAL("A–Z"), CATEGORY("Categories"), TABS("Tabs"),
     RECENT("Recent"), FREQUENT("Frequent"), FAVORITES("Favorites")
 }
 
@@ -119,5 +119,23 @@ data class LauncherSettings(
     val protectSettings: Boolean = false,
     val protectBackup: Boolean = false,
     val protectHidden: Boolean = false,
-    val experimentalBlur: Boolean = false
+    val experimentalBlur: Boolean = false,
+    val searchPill: Boolean = true,
+    val pillStyle: String = "PILL",
+    val pillTop: Boolean = false,
+    val atAGlance: Boolean = true,
+    val pageEffect: String = "DEFAULT",
+    val infiniteScroll: Boolean = false,
+    val drawerSuggestions: Boolean = true,
+    val coverFolders: Boolean = false,
+    val dockSlots: Int = 5,
+    val labelLines: Int = 1,
+    val indicatorStyle: String = "DOTS",
+    val badgePos: String = "TOP_END",
+    val badgeSize: Int = 10,
+    val badgeColor: Long = 0xFFE5484DL,
+    val nightSchedule: Boolean = false,
+    val nightStartH: Int = 21,
+    val nightEndH: Int = 7,
+    val pillMic: Boolean = true
 )

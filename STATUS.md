@@ -1,5 +1,8 @@
 # Status
 
+## Latest
+The previous drop built successfully in CI (you reported only the dependency-review action failing). The UI/UX waves W1 and W2-part-1 in this drop are unbuilt: expect a few compile errors, send the Summary block.
+
 ## What is verified
 - The `:core:*` modules compiled in GitHub Actions (CI log from the previous push). Nothing else has been compiled or run by the author: the `:features:*` modules and `:app` were last compiled before the module split and the fixes in this drop, so expect a few compile errors on the first run; paste the CI log and they get fixed.
 - No unit test, instrumented test, device or emulator has been run by the author.

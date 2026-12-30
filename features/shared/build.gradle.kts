@@ -24,6 +24,7 @@ dependencies {
     api(project(":core:design"))
     api(project(":core:performance"))
     api(project(":core:platform"))
+    api(libs.compose.material.icons.extended)
     api(libs.androidx.core.ktx)
     api(libs.androidx.activity.compose)
     api(libs.androidx.lifecycle.runtime.compose)

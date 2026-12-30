@@ -61,6 +61,11 @@ fun ThemesScreen(vm: MainViewModel, s: LauncherSettings) {
             }
         }
         SChoice("Mode", ThemeMode.values().toList(), s.theme, { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } }) { vm.themes.setMode(it) }
+        SSwitch("Night schedule", "In System mode, switch to dark between the hours below", s.nightSchedule) { vm.set(Keys.nightSchedule, it) }
+        if (s.nightSchedule) {
+            SSlider("Night starts", s.nightStartH, 0..23, ":00") { vm.set(Keys.nightStartH, it) }
+            SSlider("Night ends", s.nightEndH, 0..23, ":00") { vm.set(Keys.nightEndH, it) }
+        }
         SHeader("Presets")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ThemePresets.all) { (n, c) -> AssistChip(onClick = { vm.themes.applyPreset(c) }, label = { Text(n) }) }
@@ -193,6 +198,7 @@ fun IconsScreen(vm: MainViewModel, s: LauncherSettings) {
 @Composable
 fun FolderSettings(vm: MainViewModel, s: LauncherSettings) {
     val c = s.icons
+    SChoice("Folder preview", listOf("GRID", "FAN", "STACK", "SINGLE"), c.folderPreview, { it.lowercase().replaceFirstChar { x -> x.uppercase() } }) { v -> vm.icons.update { it.copy(folderPreview = v) } }
     SChoice("Folder shape", listOf("CIRCLE", "ROUNDED", "SQUIRCLE", "TEARDROP", "SQUARE"), c.folderShape, { it.lowercase().replaceFirstChar { x -> x.uppercase() } }) { v -> vm.icons.update { it.copy(folderShape = v) } }
     ColorRow("Folder background", c.folderBg) { v -> vm.icons.update { it.copy(folderBg = if (v == 0L) 0xFFFFFFFFL else v) } }
     SSlider("Folder background opacity", c.folderAlpha, 0..100, "%") { v -> vm.icons.update { it.copy(folderAlpha = v) } }

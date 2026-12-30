@@ -24,7 +24,7 @@ fun WidgetsSettingsScreen(vm: MainViewModel, s: LauncherSettings) {
     val all = items.filter { it.type == ItemType.WIDGET || it.type == ItemType.WIDGET_STACK }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { settingsBack(vm) }) { Text("‹ Back") }
+            BackButton(onClick = { settingsBack(vm) })
             Text("Widgets", fontSize = 22.sp)
         }
         Row(Modifier.fillMaxWidth().clickable { vm.set(Keys.showWidgetsOnHome, !s.showWidgetsOnHome) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -49,7 +49,7 @@ data class IconConfig(
     val pack: String = "",
     val packFallbackBack: Boolean = false,
     val labelBold: Boolean = false, val labelCaps: Boolean = false,
-    val folderShape: String = "ROUNDED", val folderBg: Long = 0xFFFFFFFFL, val folderAlpha: Int = 27,
+    val folderShape: String = "ROUNDED", val folderBg: Long = 0xFFFFFFFFL, val folderAlpha: Int = 27, val folderPreview: String = "GRID",
     val dockBg: Long = 0xFFFFFFFFL, val dockAlpha: Int = 20, val dockPadding: Int = 12,
     val dockIconDp: Int = 0, val dockTop: Boolean = false
 ) {
@@ -57,7 +57,7 @@ data class IconConfig(
         "shape" to shape, "scale" to scale.toString(), "padding" to padding.toString(), "bg" to bg.toString(),
         "legacyWrap" to legacyWrap.toString(), "pack" to pack, "packFallbackBack" to packFallbackBack.toString(),
         "labelBold" to labelBold.toString(), "labelCaps" to labelCaps.toString(),
-        "folderShape" to folderShape, "folderBg" to folderBg.toString(), "folderAlpha" to folderAlpha.toString(),
+        "folderShape" to folderShape, "folderBg" to folderBg.toString(), "folderAlpha" to folderAlpha.toString(), "folderPreview" to folderPreview,
         "dockBg" to dockBg.toString(), "dockAlpha" to dockAlpha.toString(), "dockPadding" to dockPadding.toString(),
         "dockIconDp" to dockIconDp.toString(), "dockTop" to dockTop.toString()
     ))
@@ -74,7 +74,7 @@ data class IconConfig(
                 m["shape"] ?: d.shape, i("scale", d.scale, 60..130), i("padding", d.padding, 0..30),
                 m["bg"]?.toLongOrNull() ?: d.bg, b("legacyWrap", d.legacyWrap), m["pack"] ?: d.pack, b("packFallbackBack", d.packFallbackBack),
                 b("labelBold", d.labelBold), b("labelCaps", d.labelCaps),
-                m["folderShape"] ?: d.folderShape, m["folderBg"]?.toLongOrNull() ?: d.folderBg, i("folderAlpha", d.folderAlpha, 0..100),
+                m["folderShape"] ?: d.folderShape, m["folderBg"]?.toLongOrNull() ?: d.folderBg, i("folderAlpha", d.folderAlpha, 0..100), m["folderPreview"] ?: d.folderPreview,
                 m["dockBg"]?.toLongOrNull() ?: d.dockBg, i("dockAlpha", d.dockAlpha, 0..100), i("dockPadding", d.dockPadding, 0..48),
                 i("dockIconDp", d.dockIconDp, 0..96), b("dockTop", d.dockTop)
             )

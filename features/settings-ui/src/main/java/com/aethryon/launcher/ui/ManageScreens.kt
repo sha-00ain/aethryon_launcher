@@ -26,7 +26,7 @@ import com.aethryon.launcher.domain.SystemSettings
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("‹ Back") }
+        BackButton(onClick = onBack)
         Text(title, fontSize = 22.sp)
     }
 }
@@ -121,6 +121,9 @@ fun NotificationsScreen(vm: MainViewModel, s: LauncherSettings) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NotifMode.values().forEach { m -> FilterChip(selected = s.notifMode == m, onClick = { vm.set(Keys.notifMode, m.name) }, label = { Text(m.title) }) }
         }
+        SChoice("Badge position", listOf("TOP_END", "TOP_START", "BOTTOM_END", "BOTTOM_START"), s.badgePos, { it.lowercase().split('_').joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } } }) { vm.set(Keys.badgePos, it) }
+        SSlider("Badge size", s.badgeSize, 6..16, " dp") { vm.set(Keys.badgeSize, it) }
+        ColorRow("Badge color", s.badgeColor) { vm.set(Keys.badgeColor, if (it == 0L) 0xFFE5484DL else it) }
         Toggle("Show previews", "Title and text in the quick panel and app menus", s.notifPreviews) { vm.set(Keys.notifPreviews, it) }
 
         Text("Current notifications", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))

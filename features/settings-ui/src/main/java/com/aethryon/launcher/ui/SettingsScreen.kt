@@ -36,32 +36,32 @@ import com.aethryon.launcher.domain.Matching
 import com.aethryon.launcher.data.settings.*
 
 // ======================================================================= settings hub
-class SettingsCat(val key: String, val title: String, val desc: String, val overlay: Overlay?)
+class SettingsCat(val key: String, val title: String, val desc: String, val overlay: Overlay?, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 val SETTINGS_CATS = listOf(
-    SettingsCat("general", "General", "Default launcher, theme mode, wallpaper", null),
-    SettingsCat("home", "Home screen", "Grid, icon size, labels, lock", null),
-    SettingsCat("layouts", "Layouts", "Choose a layout and tune each one", null),
-    SettingsCat("drawer", "App drawer", "Views, sorting, columns", null),
-    SettingsCat("categories", "Categories", "Automatic and custom categories, hidden apps", Overlay.CATEGORIES),
-    SettingsCat("search", "Search", "Providers, priority, aliases, appearance, history", Overlay.SEARCH_SETTINGS),
-    SettingsCat("gestures", "Gestures", "Taps, swipes, pinches and their actions", Overlay.GESTURES),
-    SettingsCat("shortcuts", "Shortcuts", "Website, system and app shortcuts", Overlay.SHORTCUTS),
-    SettingsCat("widgets", "Widgets", "Home widgets, panel, stacks, appearance", Overlay.WIDGETS_SETTINGS),
-    SettingsCat("notifications", "Notifications", "Access, dots, previews, per-app", Overlay.NOTIFICATIONS),
-    SettingsCat("themes", "Themes", "Colors, fonts, presets, saved themes", Overlay.THEMES),
-    SettingsCat("icons", "Icons", "Shape, icon packs, per-app icons", Overlay.ICONS),
-    SettingsCat("folders", "Folders", "Folder shape and background", null),
-    SettingsCat("dock", "Dock", "Dock background, spacing, size, position", null),
-    SettingsCat("animations", "Animations", "Speed, style, easing, reduced motion, haptics", Overlay.ANIMATIONS),
-    SettingsCat("smart", "Smart intelligence", "Local suggestions and usage learning", Overlay.SMART),
-    SettingsCat("productivity", "Productivity", "Weather, calendar, clock, dashboard, notes", Overlay.PRODUCTIVITY),
-    SettingsCat("privacy", "Privacy", "Permissions, data, authentication", Overlay.PRIVACY),
-    SettingsCat("backup", "Backup and restore", "Export, import, encryption", Overlay.BACKUP),
-    SettingsCat("profiles", "Profiles", "Work, Study, Personal and custom profiles", Overlay.PROFILES),
-    SettingsCat("performance", "Performance", "Startup, memory, cache and database", Overlay.PERFORMANCE),
-    SettingsCat("advanced", "Advanced", "Integrations, system actions, validation, experiments", Overlay.ADVANCED),
-    SettingsCat("about", "About", "Version, licenses, privacy statement", Overlay.ABOUT)
+    SettingsCat("general", "General", "Default launcher, theme mode, wallpaper", null, androidx.compose.material.icons.Icons.Filled.Tune),
+    SettingsCat("home", "Home screen", "Grid, icon size, labels, lock", null, androidx.compose.material.icons.Icons.Filled.Home),
+    SettingsCat("layouts", "Layouts", "Choose a layout and tune each one", null, androidx.compose.material.icons.Icons.Filled.Dashboard),
+    SettingsCat("drawer", "App drawer", "Views, sorting, columns", null, androidx.compose.material.icons.Icons.Filled.Apps),
+    SettingsCat("categories", "Categories", "Automatic and custom categories, hidden apps", Overlay.CATEGORIES, androidx.compose.material.icons.Icons.Filled.Category),
+    SettingsCat("search", "Search", "Providers, priority, aliases, appearance, history", Overlay.SEARCH_SETTINGS, androidx.compose.material.icons.Icons.Filled.Search),
+    SettingsCat("gestures", "Gestures", "Taps, swipes, pinches and their actions", Overlay.GESTURES, androidx.compose.material.icons.Icons.Filled.Gesture),
+    SettingsCat("shortcuts", "Shortcuts", "Website, system and app shortcuts", Overlay.SHORTCUTS, androidx.compose.material.icons.Icons.Filled.Bolt),
+    SettingsCat("widgets", "Widgets", "Home widgets, panel, stacks, appearance", Overlay.WIDGETS_SETTINGS, androidx.compose.material.icons.Icons.Filled.Widgets),
+    SettingsCat("notifications", "Notifications", "Access, dots, previews, per-app", Overlay.NOTIFICATIONS, androidx.compose.material.icons.Icons.Filled.Notifications),
+    SettingsCat("themes", "Themes", "Colors, fonts, presets, saved themes", Overlay.THEMES, androidx.compose.material.icons.Icons.Filled.Palette),
+    SettingsCat("icons", "Icons", "Shape, icon packs, per-app icons", Overlay.ICONS, androidx.compose.material.icons.Icons.Filled.Style),
+    SettingsCat("folders", "Folders", "Folder shape and background", null, androidx.compose.material.icons.Icons.Filled.Folder),
+    SettingsCat("dock", "Dock", "Dock background, spacing, size, position", null, androidx.compose.material.icons.Icons.Filled.ViewAgenda),
+    SettingsCat("animations", "Animations", "Speed, style, easing, reduced motion, haptics", Overlay.ANIMATIONS, androidx.compose.material.icons.Icons.Filled.Animation),
+    SettingsCat("smart", "Smart intelligence", "Local suggestions and usage learning", Overlay.SMART, androidx.compose.material.icons.Icons.Filled.AutoAwesome),
+    SettingsCat("productivity", "Productivity", "Weather, calendar, clock, dashboard, notes", Overlay.PRODUCTIVITY, androidx.compose.material.icons.Icons.Filled.Work),
+    SettingsCat("privacy", "Privacy", "Permissions, data, authentication", Overlay.PRIVACY, androidx.compose.material.icons.Icons.Filled.PrivacyTip),
+    SettingsCat("backup", "Backup and restore", "Export, import, encryption", Overlay.BACKUP, androidx.compose.material.icons.Icons.Filled.Backup),
+    SettingsCat("profiles", "Profiles", "Work, Study, Personal and custom profiles", Overlay.PROFILES, androidx.compose.material.icons.Icons.Filled.Person),
+    SettingsCat("performance", "Performance", "Startup, memory, cache and database", Overlay.PERFORMANCE, androidx.compose.material.icons.Icons.Filled.Speed),
+    SettingsCat("advanced", "Advanced", "Integrations, system actions, validation, experiments", Overlay.ADVANCED, androidx.compose.material.icons.Icons.Filled.Build),
+    SettingsCat("about", "About", "Version, licenses, privacy statement", Overlay.ABOUT, androidx.compose.material.icons.Icons.Filled.Info)
 )
 
 private class IndexEntry(val title: String, val keywords: String, val cat: String)
@@ -107,14 +107,14 @@ fun SettingsScreen(vm: MainViewModel, s: LauncherSettings) {
             .filter { it.second > 0 }.sortedByDescending { it.second }.take(12).map { it.first }
     }
     SPage("Settings", onBack = { vm.overlay = Overlay.NONE }) {
-        OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Search settings") }, modifier = Modifier.fillMaxWidth())
+        TextField(q, { q = it }, singleLine = true, placeholder = { Text("Search settings") }, leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = null) }, shape = androidx.compose.foundation.shape.RoundedCornerShape(50), colors = TextFieldDefaults.colors(focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
         if (q.isNotBlank()) {
             if (hits.isEmpty()) Text("No matching settings.", modifier = Modifier.padding(12.dp))
             hits.forEach { h ->
                 val cat = SETTINGS_CATS.first { it.key == h.cat }
                 SLink(h.title, "in " + cat.title) { openCategory(vm, cat) }
             }
-        } else SETTINGS_CATS.forEach { c -> SLink(c.title, c.desc) { openCategory(vm, c) } }
+        } else SETTINGS_CATS.forEach { c -> SNav(c.title, c.desc, c.icon) { openCategory(vm, c) } }
     }
 }
 
@@ -134,14 +134,27 @@ private fun SettingsInlinePage(vm: MainViewModel, s: LauncherSettings, page: Str
                 SResetRow("all settings") { vm.resetAllSettings() }
             }
             "home" -> {
-                SSlider("Rows", s.rows, 3..8) { vm.setGrid(it, s.cols) }
-                SSlider("Columns", s.cols, 3..6) { vm.setGrid(s.rows, it) }
+                SSlider("Rows", s.rows, 3..12) { vm.setGrid(it, s.cols) }
+                SSlider("Columns", s.cols, 3..12) { vm.setGrid(s.rows, it) }
                 SSlider("Icon size", s.iconSizeDp, 36..80, " dp") { vm.set(Keys.iconSizeDp, it) }
                 SSwitch("Show labels", null, s.showLabels) { vm.set(Keys.showLabels, it) }
+                SSlider("Label lines", s.labelLines, 1..2) { vm.set(Keys.labelLines, it) }
+                SSlider("Dock slots", s.dockSlots, 3..7) { vm.setDockSlots(it) }
                 SSlider("Label size", s.labelSizeSp, 9..16, " sp") { vm.set(Keys.labelSizeSp, it) }
                 SSlider("Cell padding", s.cellPaddingDp, 0..16, " dp") { vm.set(Keys.cellPaddingDp, it) }
                 SSlider("Screen padding", s.screenPaddingDp, 0..32, " dp") { vm.set(Keys.screenPaddingDp, it) }
                 SSwitch("Lock home screen", "Prevents moving or removing items", s.locked) { vm.set(Keys.locked, it) }
+                SHeader("Search pill and header")
+                SSwitch("Search pill", "A pill-shaped search bar next to the dock (Pixel style)", s.searchPill) { vm.set(Keys.searchPill, it) }
+                SChoice("Pill shape", listOf("PILL", "ROUNDED", "SQUARE"), s.pillStyle, { it.lowercase().replaceFirstChar { c -> c.uppercase() } }) { vm.set(Keys.pillStyle, it) }
+                SSwitch("Pill at the top", null, s.pillTop) { vm.set(Keys.pillTop, it) }
+                SSwitch("Voice button in the pill", "Opens your voice assistant", s.pillMic) { vm.set(Keys.pillMic, it) }
+                SSwitch("At a Glance header", "Date, weather and next event above the grid", s.atAGlance) { vm.set(Keys.atAGlance, it) }
+                SHeader("Pages")
+                SChoice("Page transition", listOf("DEFAULT", "ZOOM", "FADE", "STACK", "CUBE", "FLIP"), s.pageEffect, { it.lowercase().replaceFirstChar { c -> c.uppercase() } }) { vm.set(Keys.pageEffect, it) }
+                SChoice("Page indicator", listOf("DOTS", "LINE", "NUMBER", "NONE"), s.indicatorStyle, { it.lowercase().replaceFirstChar { c -> c.uppercase() } }) { vm.set(Keys.indicatorStyle, it) }
+                SSwitch("Infinite scroll", "Swiping past the last page wraps around to the first", s.infiniteScroll) { vm.set(Keys.infiniteScroll, it) }
+                SSwitch("Folder covers", "Tap a folder to open its first app; swipe up on it to see the folder (Action Launcher style)", s.coverFolders) { vm.set(Keys.coverFolders, it) }
                 SLink("Clear home screen arrangement", "You can undo this from the home screen menu") { vm.clearWorkspace() }
                 SResetRow("home screen settings") { vm.resetSection("home") }
             }
@@ -164,6 +177,7 @@ private fun SettingsInlinePage(vm: MainViewModel, s: LauncherSettings, page: Str
                 SChoice("Default view", DrawerMode.values().toList(), s.drawerMode, { it.title }) { vm.set(Keys.drawerMode, it.name) }
                 SSlider("Grid columns", s.drawerColumns, 3..6) { vm.set(Keys.drawerColumns, it) }
                 SChoice("Sort (grid and list views)", DrawerSort.values().toList(), s.drawerSort, { it.title }) { vm.set(Keys.drawerSort, it.name) }
+                SSwitch("Suggested apps row", "Predicted apps at the top of the drawer", s.drawerSuggestions) { vm.set(Keys.drawerSuggestions, it) }
                 SResetRow("drawer settings") { vm.resetSection("drawer") }
             }
             "folders" -> { FolderSettings(vm, s); SResetRow("folder settings") { vm.resetSection("folders") } }
@@ -176,7 +190,7 @@ private fun SettingsInlinePage(vm: MainViewModel, s: LauncherSettings, page: Str
 fun LayoutsScreen(vm: MainViewModel, s: LauncherSettings) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { settingsBack(vm) }) { Text("‹ Back") }
+            BackButton(onClick = { settingsBack(vm) })
             Text("Layouts", fontSize = 22.sp)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -234,7 +248,7 @@ fun HiddenAppsScreen(vm: MainViewModel) {
     val list = all.filter { it.key in hidden }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { settingsBack(vm) }) { Text("‹ Back") }
+            BackButton(onClick = { settingsBack(vm) })
             Text("Hidden apps", fontSize = 22.sp)
         }
         Text("Hiding only removes an app from Aethryon. It stays visible in Android settings and other launchers.", fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -259,7 +273,7 @@ fun CategoriesScreen(vm: MainViewModel) {
     var editText by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { settingsBack(vm) }) { Text("‹ Back") }
+            BackButton(onClick = { settingsBack(vm) })
             Text("Categories", fontSize = 22.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

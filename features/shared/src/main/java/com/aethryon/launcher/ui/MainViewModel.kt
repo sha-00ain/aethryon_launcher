@@ -65,6 +65,8 @@ data class PendingWidget(
     val spanX: Int, val spanY: Int, val replaceItemId: Long?
 )
 
+data class BadgeStyle(val pos: String, val size: Int, val color: Long)
+
 data class CategorySection(val id: Long?, val name: String, val apps: List<AppInfo>)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -341,7 +343,7 @@ class MainViewModel @Inject constructor(
     fun addAppToDock(app: AppInfo) {
         if (!editable()) return
         mutate {
-            val slot = Workspace.freeDockSlot(db.homeDao().getAll(), 0)
+            val slot = Workspace.freeDockSlot(db.homeDao().getAll(), 0, slots = cur.dockSlots)
             if (slot == null) toast("Dock is full")
             else db.homeDao().insert(HomeItemEntity(container = Container.DOCK, cellX = slot, type = ItemType.APP, component = app.key))
         }
@@ -362,7 +364,10 @@ class MainViewModel @Inject constructor(
         when (item.type) {
             ItemType.APP -> appByKey.value[item.component]?.let { launchApp(it) } ?: toast("App not available")
             ItemType.SHORTCUT -> item.extra?.let { runShortcut(it) }
-            ItemType.FOLDER -> openFolderId = item.id
+            ItemType.FOLDER -> {
+                val first = if (cur.coverFolders) Workspace.folderChildren(homeItems.value, item.id).firstOrNull()?.component?.let { appByKey.value[it] } else null
+                if (first != null) launchApp(first) else openFolderId = item.id
+            }
         }
     }
 
@@ -374,7 +379,7 @@ class MainViewModel @Inject constructor(
             val items = db.homeDao().getAll()
             val item = items.find { it.id == id } ?: return@mutate
             if (container == Container.DESKTOP && (x !in 0 until s.cols || y !in 0 until s.rows)) return@mutate
-            if (container == Container.DOCK && x !in 0 until Workspace.DOCK_SLOTS) return@mutate
+            if (container == Container.DOCK && x !in 0 until cur.dockSlots) return@mutate
             val occ = Workspace.occupant(items, container, page, x, y, id)
             fun moved(px: Int, py: Int) = item.copy(container = container, page = if (container == Container.DOCK) 0 else page, cellX = px, cellY = py, parentId = null)
             when {
@@ -387,7 +392,7 @@ class MainViewModel @Inject constructor(
                     db.homeDao().update(item.copy(container = Container.FOLDER, parentId = fid, page = 0, cellX = 0, cellY = 0))
                 }
                 container == Container.DOCK -> {
-                    val slot = Workspace.freeDockSlot(items, x, id)
+                    val slot = Workspace.freeDockSlot(items, x, id, cur.dockSlots)
                     if (slot != null) db.homeDao().update(moved(slot, 0))
                 }
                 else -> {
@@ -495,6 +500,25 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Changes the number of dock slots; dock items that no longer fit move to the first free home cell. */
+    fun setDockSlots(n: Int) {
+        mutate {
+            val s = cur
+            val list = db.homeDao().getAll().toMutableList()
+            for (i in list.indices) {
+                val it0 = list[i]
+                if (it0.container == Container.DOCK && it0.cellX >= n) {
+                    val spot = Workspace.firstFree(list.filterIndexed { j, _ -> j != i }, s.pageCount, s.rows, s.cols)
+                    if (spot != null) list[i] = it0.copy(container = Container.DESKTOP, page = spot.first, cellX = spot.second, cellY = spot.third)
+                }
+            }
+            db.homeDao().replaceAll(list)
+            store.set(Keys.dockSlots, n)
+        }
+    }
+
+    fun voiceSearch() = startSafe(Intent(Intent.ACTION_VOICE_COMMAND))
+
     fun clearWorkspace() { mutate { db.homeDao().clear() } }
 
     // ---------- Layouts & migration ----------
@@ -534,7 +558,7 @@ class MainViewModel @Inject constructor(
                 val s = cur
                 val seedApps = db.favoriteDao().getAll().mapNotNull { map[it.key] }
                 seedApps.forEachIndexed { i, a ->
-                    if (i < Workspace.DOCK_SLOTS) db.homeDao().insert(HomeItemEntity(container = Container.DOCK, cellX = i, type = ItemType.APP, component = a.key))
+                    if (i < cur.dockSlots) db.homeDao().insert(HomeItemEntity(container = Container.DOCK, cellX = i, type = ItemType.APP, component = a.key))
                     else Workspace.firstFree(db.homeDao().getAll(), s.pageCount, s.rows, s.cols)?.let { sp ->
                         db.homeDao().insert(HomeItemEntity(container = Container.DESKTOP, page = sp.first, cellX = sp.second, cellY = sp.third, type = ItemType.APP, component = a.key))
                     }
@@ -632,7 +656,7 @@ class MainViewModel @Inject constructor(
             "NEXT_PAGE" -> pageCommands.tryEmit(1)
             "PREV_PAGE" -> pageCommands.tryEmit(-1)
             "ITEM_MENU" -> item?.let { homeItemMenu = it }
-            "OPEN_ITEM" -> item?.let { openItem(it) }
+            "OPEN_ITEM" -> item?.let { if (it.type == ItemType.FOLDER) openFolderId = it.id else openItem(it) }
             "APP" -> appByKey.value[arg]?.let { launchApp(it) } ?: toast("App not available")
             "URL" -> openUrl(arg)
             "SYS" -> startSafe(Intent(arg))
@@ -965,6 +989,8 @@ class MainViewModel @Inject constructor(
 
     // ======================= M3/M4 additions =======================
     val haptic = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val badgeStyle: StateFlow<BadgeStyle> = settings.map { BadgeStyle(it?.badgePos ?: "TOP_END", it?.badgeSize ?: 10, it?.badgeColor ?: 0xFFE5484DL) }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, BadgeStyle("TOP_END", 10, 0xFFE5484DL))
     val iconCfg: StateFlow<IconConfig> = settings.map { it?.icons ?: IconConfig() }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, IconConfig())
     val appContext: Context get() = ctx

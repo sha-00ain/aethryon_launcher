@@ -107,6 +107,24 @@ object Keys {
     val protectBackup = booleanPreferencesKey("p_backup")
     val protectHidden = booleanPreferencesKey("p_hidden")
     val experimentalBlur = booleanPreferencesKey("x_blur")
+    val searchPill = booleanPreferencesKey("h_pill")
+    val pillStyle = stringPreferencesKey("h_pill_style")
+    val pillTop = booleanPreferencesKey("h_pill_top")
+    val atAGlance = booleanPreferencesKey("h_glance")
+    val pageEffect = stringPreferencesKey("h_effect")
+    val infiniteScroll = booleanPreferencesKey("h_loop")
+    val drawerSuggestions = booleanPreferencesKey("d_suggest")
+    val coverFolders = booleanPreferencesKey("h_cover")
+    val dockSlots = intPreferencesKey("h_dock_slots")
+    val labelLines = intPreferencesKey("h_label_lines")
+    val indicatorStyle = stringPreferencesKey("h_indicator")
+    val badgePos = stringPreferencesKey("n_badge_pos")
+    val badgeSize = intPreferencesKey("n_badge_size")
+    val badgeColor = longPreferencesKey("n_badge_color")
+    val nightSchedule = booleanPreferencesKey("t_night")
+    val nightStartH = intPreferencesKey("t_night_start")
+    val nightEndH = intPreferencesKey("t_night_end")
+    val pillMic = booleanPreferencesKey("h_pill_mic")
 }
 
 private inline fun <reified E : Enum<E>> Preferences.enumOr(key: Preferences.Key<String>, default: E): E =
@@ -210,7 +228,25 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
                 protectSettings = p[Keys.protectSettings] ?: d.protectSettings,
                 protectBackup = p[Keys.protectBackup] ?: d.protectBackup,
                 protectHidden = p[Keys.protectHidden] ?: d.protectHidden,
-                experimentalBlur = p[Keys.experimentalBlur] ?: d.experimentalBlur
+                experimentalBlur = p[Keys.experimentalBlur] ?: d.experimentalBlur,
+                searchPill = p[Keys.searchPill] ?: d.searchPill,
+                pillStyle = p[Keys.pillStyle] ?: d.pillStyle,
+                pillTop = p[Keys.pillTop] ?: d.pillTop,
+                atAGlance = p[Keys.atAGlance] ?: d.atAGlance,
+                pageEffect = p[Keys.pageEffect] ?: d.pageEffect,
+                infiniteScroll = p[Keys.infiniteScroll] ?: d.infiniteScroll,
+                drawerSuggestions = p[Keys.drawerSuggestions] ?: d.drawerSuggestions,
+                coverFolders = p[Keys.coverFolders] ?: d.coverFolders,
+                dockSlots = p[Keys.dockSlots] ?: d.dockSlots,
+                labelLines = p[Keys.labelLines] ?: d.labelLines,
+                indicatorStyle = p[Keys.indicatorStyle] ?: d.indicatorStyle,
+                badgePos = p[Keys.badgePos] ?: d.badgePos,
+                badgeSize = p[Keys.badgeSize] ?: d.badgeSize,
+                badgeColor = p[Keys.badgeColor] ?: d.badgeColor,
+                nightSchedule = p[Keys.nightSchedule] ?: d.nightSchedule,
+                nightStartH = p[Keys.nightStartH] ?: d.nightStartH,
+                nightEndH = p[Keys.nightEndH] ?: d.nightEndH,
+                pillMic = p[Keys.pillMic] ?: d.pillMic
             )
         }
 

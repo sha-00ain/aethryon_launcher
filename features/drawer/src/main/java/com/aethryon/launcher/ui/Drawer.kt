@@ -2,6 +2,19 @@ package com.aethryon.launcher.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +58,7 @@ fun AppDrawer(vm: MainViewModel, s: LauncherSettings) {
     val newest by vm.newestApps.collectAsStateWithLifecycle()
     val favs by vm.favorites.collectAsStateWithLifecycle()
     val sections by vm.categorized.collectAsStateWithLifecycle()
+    val suggested by vm.suggestions.collectAsStateWithLifecycle()
     val order by vm.appOrder.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf("") }
     val mode = s.drawerMode
@@ -59,12 +73,22 @@ fun AppDrawer(vm: MainViewModel, s: LauncherSettings) {
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedTextField(
+            TextField(
                 value = filter, onValueChange = { filter = it }, singleLine = true, modifier = Modifier.weight(1f),
-                placeholder = { Text("Filter apps") }, shape = RoundedCornerShape(24.dp)
+                placeholder = { Text("Search your apps", fontSize = (15 * LocalTokens.current.searchScale).sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } },
+                shape = RoundedCornerShape(50),
+                colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent)
             )
-            TextButton(onClick = { vm.overlay = Overlay.SEARCH }) { Text("Search") }
-            TextButton(onClick = { vm.overlay = Overlay.SETTINGS }) { Text("Settings") }
+            IconButton(onClick = { vm.overlay = Overlay.SEARCH }) { Icon(Icons.Filled.Apps, contentDescription = "Universal search") }
+            IconButton(onClick = { vm.overlay = Overlay.SETTINGS }) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+        }
+        if (s.drawerSuggestions && filter.isBlank() && suggested.isNotEmpty()) {
+            Text("Suggested for you", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+                items(suggested, key = { it.key }) { a -> AppCell(vm, a, 44.dp, true, 11, MaterialTheme.colorScheme.onBackground, Modifier.width(72.dp), onClick = { vm.launchApp(a); vm.overlay = Overlay.NONE }, onLongClick = { vm.sheetApp = a }) }
+            }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(DrawerMode.values().toList()) { m ->
@@ -83,6 +107,7 @@ fun AppDrawer(vm: MainViewModel, s: LauncherSettings) {
                 DrawerMode.RECENT -> if (recent.isEmpty()) {
                     Column { Hint("No recently used apps yet. Showing recently installed apps."); AppGrid(vm, s, filterApps(newest, filter)) }
                 } else AppGrid(vm, s, filterApps(recent, filter))
+                DrawerMode.TABS -> CategoryTabs(vm, s, sections, filter)
                 DrawerMode.CATEGORY -> LazyColumn {
                     sections.forEach { sec ->
                         val list = filterApps(sec.apps, filter)
@@ -136,7 +161,7 @@ private fun DrawerCell(vm: MainViewModel, s: LauncherSettings, app: AppInfo, mod
 @Composable
 private fun AppGrid(vm: MainViewModel, s: LauncherSettings, apps: List<AppInfo>) {
     LazyVerticalGrid(GridCells.Fixed(s.drawerColumns), modifier = Modifier.fillMaxSize()) {
-        items(apps, key = { it.key }) { DrawerCell(vm, s, it) }
+        items(apps, key = { it.key }) { DrawerCell(vm, s, it, Modifier.animateItem()) }
     }
 }
 
@@ -144,16 +169,16 @@ private fun AppGrid(vm: MainViewModel, s: LauncherSettings, apps: List<AppInfo>)
 @Composable
 private fun AppList(vm: MainViewModel, apps: List<AppInfo>) {
     LazyColumn(Modifier.fillMaxSize()) {
-        items(apps, key = { it.key }) { app -> AppRowItem(vm, app, 20) }
+        items(apps, key = { it.key }) { app -> AppRowItem(vm, app, 20, modifier = Modifier.animateItem()) }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppRowItem(vm: MainViewModel, app: AppInfo, fontSp: Int, showIcon: Boolean = true, iconDp: Int = 40, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground) {
+private fun AppRowItem(vm: MainViewModel, app: AppInfo, fontSp: Int, showIcon: Boolean = true, iconDp: Int = 40, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground, modifier: Modifier = Modifier) {
     val selected = app.key in vm.selection
     Row(
-        Modifier.fillMaxWidth().combinedClickable(
+        modifier.fillMaxWidth().combinedClickable(
             onClick = {
                 if (vm.selection.isNotEmpty()) vm.selection = if (selected) vm.selection - app.key else vm.selection + app.key
                 else { vm.launchApp(app); vm.overlay = Overlay.NONE }
@@ -165,6 +190,22 @@ private fun AppRowItem(vm: MainViewModel, app: AppInfo, fontSp: Int, showIcon: B
     ) {
         if (showIcon) { AppIcon(vm, app, iconDp.dp); Spacer(Modifier.width(14.dp)) }
         Text(app.label, fontSize = fontSp.sp, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CategoryTabs(vm: MainViewModel, s: LauncherSettings, sections: List<com.aethryon.launcher.ui.CategorySection>, filter: String) {
+    val shown = sections.map { it to filterApps(it.apps, filter) }.filter { it.second.isNotEmpty() }
+    if (shown.isEmpty()) { Hint("No apps to show."); return }
+    val pager = rememberPagerState(pageCount = { shown.size })
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        ScrollableTabRow(selectedTabIndex = pager.currentPage.coerceIn(0, shown.lastIndex), edgePadding = 0.dp, containerColor = Color.Transparent) {
+            shown.forEachIndexed { i, (sec, list) ->
+                Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(sec.name + "  " + list.size, maxLines = 1) })
+            }
+        }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> AppGrid(vm, s, shown[i].second) }
     }
 }
 
@@ -181,28 +222,47 @@ private fun AlphaList(vm: MainViewModel, s: LauncherSettings, apps: List<AppInfo
     }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     var height by remember { mutableIntStateOf(1) }
+    var active by remember { mutableIntStateOf(-1) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
     fun jump(y: Float) {
         if (letters.isEmpty()) return
+        fingerY = y
         val idx = (y / height * letters.size).toInt().coerceIn(0, letters.lastIndex)
-        scope.launch { state.scrollToItem(headerIndex[idx]) }
+        if (idx != active) {
+            active = idx
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch { state.scrollToItem(headerIndex[idx]) }
+        }
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(end = if (showIndex) 28.dp else 0.dp)) {
             groups.forEach { (letter, list) ->
-                item(key = "L$letter") { Text(letter, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp, top = 12.dp)) }
+                item(key = "L$letter") { Text(letter, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp, top = 12.dp).animateItem()) }
                 items(list, key = { it.key }) { app ->
-                    if (minimal) AppRowItem(vm, app, s.minimalFontSp - 6, s.minimalShowIcons, s.minimalIconDp)
-                    else AppRowItem(vm, app, 20)
+                    if (minimal) AppRowItem(vm, app, s.minimalFontSp - 6, s.minimalShowIcons, s.minimalIconDp, modifier = Modifier.animateItem())
+                    else AppRowItem(vm, app, 20, modifier = Modifier.animateItem())
                 }
             }
         }
-        if (showIndex) Column(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.dp).padding(vertical = 8.dp)
-                .onSizeChanged { height = it.height.coerceAtLeast(1) }
-                .pointerInput(letters) { detectTapGestures { jump(it.y) } }
-                .pointerInput(letters) { detectVerticalDragGestures { change, _ -> change.consume(); jump(change.position.y) } },
-            verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally
-        ) { letters.forEach { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) } }
+        if (showIndex) {
+            Column(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.dp).padding(vertical = 8.dp)
+                    .onSizeChanged { height = it.height.coerceAtLeast(1) }
+                    .pointerInput(letters) { detectTapGestures(onPress = { off -> jump(off.y); tryAwaitRelease(); active = -1 }) }
+                    .pointerInput(letters) { detectVerticalDragGestures(onDragEnd = { active = -1 }, onDragCancel = { active = -1 }) { change, _ -> change.consume(); jump(change.position.y) } },
+                verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                letters.forEachIndexed { i, l ->
+                    Text(l, fontSize = if (i == active) 15.sp else 11.sp, color = if (i == active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                }
+            }
+            if (active >= 0) Box(
+                Modifier.align(Alignment.TopEnd).offset { IntOffset(-44.dp.roundToPx(), (fingerY - 36.dp.toPx()).roundToInt().coerceAtLeast(0)) }
+                    .size(72.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text(letters[active], fontSize = 34.sp, color = MaterialTheme.colorScheme.onPrimary) }
+        }
     }
 }

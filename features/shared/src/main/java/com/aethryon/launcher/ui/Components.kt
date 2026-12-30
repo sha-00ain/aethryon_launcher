@@ -31,6 +31,8 @@ import com.aethryon.launcher.data.settings.NotifMode
 import com.aethryon.launcher.domain.GestureType
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
@@ -51,15 +53,18 @@ fun AppIcon(vm: MainViewModel, app: AppInfo, size: Dp, modifier: Modifier = Modi
     val bmp by produceState<ImageBitmap?>(vm.cachedIcon(app), app.key, ver) { value = vm.loadIcon(app) }
     val counts by vm.notifCounts.collectAsStateWithLifecycle()
     val mode by vm.notifMode.collectAsStateWithLifecycle()
+    val bs by vm.badgeStyle.collectAsStateWithLifecycle()
     val n by remember(app.packageName) { derivedStateOf { counts[app.packageName] ?: 0 } }
     Box(modifier.size(size)) {
         bmp?.let { Image(bitmap = it, contentDescription = app.label, modifier = Modifier.fillMaxSize()) }
         if (badge && n > 0 && mode != NotifMode.OFF) {
+            val align = when (bs.pos) { "TOP_START" -> Alignment.TopStart; "BOTTOM_END" -> Alignment.BottomEnd; "BOTTOM_START" -> Alignment.BottomStart; else -> Alignment.TopEnd }
+            val col = Color(bs.color)
             if (mode == NotifMode.COUNT) Box(
-                Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 16.dp, minHeight = 16.dp).clip(CircleShape).background(Color(0xFFE5484D)),
+                Modifier.align(align).defaultMinSize(minWidth = (bs.size + 6).dp, minHeight = (bs.size + 6).dp).clip(CircleShape).background(col),
                 contentAlignment = Alignment.Center
-            ) { Text(if (n > 99) "99+" else n.toString(), color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 3.dp)) }
-            else Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+            ) { Text(if (n > 99) "99+" else n.toString(), color = Color.White, fontSize = bs.size.sp, modifier = Modifier.padding(horizontal = 3.dp)) }
+            else Box(Modifier.align(align).size(bs.size.dp).clip(CircleShape).background(col))
         }
     }
 }
@@ -73,7 +78,7 @@ fun AppCell(
     val ic by vm.iconCfg.collectAsStateWithLifecycle()
     val labelScale = LocalTokens.current.labelScale
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+        modifier.pressScale().clip(RoundedCornerShape(12.dp)).combinedClickable(
             onClick = onClick, onLongClick = onLongClick, role = Role.Button,
             onClickLabel = "Open " + app.label, onLongClickLabel = "More actions for " + app.label
         ).padding(4.dp),
@@ -138,9 +143,18 @@ fun FolderPreview(vm: MainViewModel, apps: List<AppInfo>, size: Dp) {
         Modifier.size(size).clip(shape).background(Color(ic.folderBg).copy(alpha = ic.folderAlpha / 100f)).padding(size / 10),
         contentAlignment = Alignment.Center
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(size / 14)) {
-            apps.take(4).chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(size / 14)) { row.forEach { AppIcon(vm, it, size * 0.36f, badge = false) } }
+        when (ic.folderPreview) {
+            "FAN" -> apps.take(3).forEachIndexed { i, a ->
+                AppIcon(vm, a, size * 0.5f, Modifier.align(Alignment.Center).graphicsLayer { rotationZ = (i - 1) * 16f; translationX = (i - 1) * 7f }, badge = false)
+            }
+            "STACK" -> apps.take(3).forEachIndexed { i, a ->
+                AppIcon(vm, a, size * 0.5f, Modifier.align(Alignment.Center).offset(x = size * 0.1f * (i - 1), y = size * 0.1f * (i - 1)), badge = false)
+            }
+            "SINGLE" -> apps.firstOrNull()?.let { AppIcon(vm, it, size * 0.62f, badge = false) }
+            else -> Column(verticalArrangement = Arrangement.spacedBy(size / 14)) {
+                apps.take(4).chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(size / 14)) { row.forEach { AppIcon(vm, it, size * 0.36f, badge = false) } }
+                }
             }
         }
     }
@@ -207,5 +221,25 @@ fun Modifier.emptySpaceGestures(vm: MainViewModel): Modifier {
             onDoubleTap = onDouble,
             onLongPress = { vm.perform(GestureType.LONG_PRESS) }
         )
+    }
+}
+
+/** Spring "squish" while pressed. Observes touches without consuming them; disabled under reduced motion. */
+@Composable
+fun Modifier.pressScale(): Modifier {
+    val enabled = LocalAnim.current.enabled
+    var pressed by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && enabled) 0.9f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+        label = "press"
+    )
+    return this.graphicsLayer { scaleX = sc; scaleY = sc }.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            pressed = true
+            waitForUpOrCancellation()
+            pressed = false
+        }
     }
 }

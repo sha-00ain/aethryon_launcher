@@ -32,7 +32,7 @@ fun GesturesScreen(vm: MainViewModel, s: LauncherSettings) {
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { settingsBack(vm) }) { Text("‹ Back") }
+            BackButton(onClick = { settingsBack(vm) })
             Text("Gestures", fontSize = 22.sp)
         }
         Text("Gestures work on Aethryon's own home screen. Android does not let a launcher intercept system gestures such as the navigation bar swipes.", fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))

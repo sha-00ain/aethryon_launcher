@@ -56,8 +56,8 @@ object Workspace {
     fun firstFree(items: List<HomeItemEntity>, pages: Int, rows: Int, cols: Int, excludeId: Long = -1): Triple<Int, Int, Int>? =
         firstFreeRect(items, 0, pages, 1, 1, rows, cols, excludeId)
 
-    fun freeDockSlot(items: List<HomeItemEntity>, near: Int, excludeId: Long = -1): Int? =
-        (0 until DOCK_SLOTS).filter { occupant(items, Container.DOCK, 0, it, 0, excludeId) == null }
+    fun freeDockSlot(items: List<HomeItemEntity>, near: Int, excludeId: Long = -1, slots: Int = DOCK_SLOTS): Int? =
+        (0 until slots).filter { occupant(items, Container.DOCK, 0, it, 0, excludeId) == null }
             .minByOrNull { abs(it - near) }
 
     fun folderChildren(items: List<HomeItemEntity>, folderId: Long) =

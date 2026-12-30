@@ -92,13 +92,13 @@ fun QuickPanel(vm: MainViewModel, s: LauncherSettings) {
                     else if (notifs.isEmpty()) Text("No notifications.", fontSize = 13.sp)
                     notifs.filter { !it.summary }.take(5).forEach { n ->
                         val label = apps.firstOrNull { it.packageName == n.pkg }?.label ?: n.pkg
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NotifSwipe(vm, n.key, n.clearable) { Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { vm.launchPackage(n.pkg); vm.overlay = Overlay.NONE }) {
                                 Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                 if (s.notifPreviews) Text((n.title ?: "") + (n.text?.let { " · $it" } ?: ""), maxLines = 2, fontSize = 13.sp)
                             }
                             if (n.clearable) TextButton(onClick = { vm.dismissNotification(n.key) }) { Text("Dismiss") }
-                        }
+                        } }
                     }
                 }
             }
@@ -167,7 +167,7 @@ fun WidgetPickerScreen(vm: MainViewModel) {
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.overlay = if (vm.pickerTarget == "HOME") Overlay.NONE else Overlay.WIDGET_PANEL }) { Text("‹ Back") }
+            BackButton(onClick = { vm.overlay = if (vm.pickerTarget == "HOME") Overlay.NONE else Overlay.WIDGET_PANEL })
             Text("Add widget", fontSize = 22.sp)
         }
         OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Search widgets") }, modifier = Modifier.fillMaxWidth())
@@ -200,4 +200,17 @@ fun WidgetPickerScreen(vm: MainViewModel) {
             }
         }
     }
+}
+
+/** Swipe a notification row sideways to dismiss it (only when Android lets it be cleared). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotifSwipe(vm: MainViewModel, key: String, clearable: Boolean, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (clearable && v != SwipeToDismissBoxValue.Settled) { vm.dismissNotification(key); true } else false
+    })
+    SwipeToDismissBox(
+        state = state, enableDismissFromStartToEnd = clearable, enableDismissFromEndToStart = clearable,
+        backgroundContent = { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer)) }
+    ) { Box(Modifier.background(MaterialTheme.colorScheme.surface)) { content() } }
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased (UI/UX upgrade waves)
+- Modern tile-style settings, redesigned drawer, search pill, At a Glance, page effects, infinite scroll, folder covers/previews, badge styles, dock slots, 12x12 grid, night schedule, predictive back. See docs/REFERENCE_FEATURES.md.
+
 ## 1.0.0 (release candidate)
 - Milestone 1: foundation, real HOME integration, home engine, Minimal layout, four layouts with migration.
 - Milestone 2: drawer, universal search, gestures and shortcuts, widget hosting, notifications, quick panel.
