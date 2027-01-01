@@ -1,0 +1,96 @@
+name: CI
+on:
+  push:
+    branches-ignore: ["dependabot/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    # a pull request from a branch of this repo is already covered by its push run
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'dependabot/') || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build debug APK and run unit tests
+        shell: bash
+        run: |
+          set +e
+          gradle assembleDebug testDebugUnitTest --continue --stacktrace 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+      - name: Summarize errors
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo '## Compile errors (copy this block and send it)'
+            echo '```'
+            grep -E '^e: |error:|FAILED|Execution failed|What went wrong' build.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | sort -u | head -150
+            echo '```'
+            echo "Total error lines: $(grep -cE '^e: ' build.log)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aethryon-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          if-no-files-found: ignore
+
+  dependency-graph:
+    name: Dependency graph (optional)
+    # only on the default branch; never makes the run red
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+          dependency-graph: generate-and-submit
+      - run: gradle :app:dependencies --configuration releaseRuntimeClasspath

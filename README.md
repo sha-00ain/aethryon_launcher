@@ -16,7 +16,7 @@ gradle assembleDebug          # app/build/outputs/apk/debug/
 gradle testDebugUnitTest
 gradle assembleRelease bundleRelease   # see docs/SIGNING.md
 ```
-JDK 17, Android SDK 35. CI: `.github/workflows/build.yml` (every push and PR) and `release.yml` (tags). Details: [docs/BUILD.md](docs/BUILD.md).
+JDK 17, Android SDK 35. CI: `.github/workflows/ci.yml` (every push, one run) and `release.yml` (tags). Details: [docs/BUILD.md](docs/BUILD.md).
 
 ## Documentation
 [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Build](docs/BUILD.md) · [Signing](docs/SIGNING.md) ·
