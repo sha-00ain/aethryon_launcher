@@ -8,15 +8,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.9
       - name: Decode signing key (only if the secret exists)
@@ -40,7 +40,7 @@ jobs:
           AETHRYON_KEY_PASSWORD: ${{ secrets.AETHRYON_KEY_PASSWORD }}
         run: gradle assembleRelease bundleRelease $EXTRA_ARGS --stacktrace
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aethryon-release
           path: |
